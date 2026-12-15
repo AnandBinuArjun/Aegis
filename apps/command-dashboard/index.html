@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS Command — Human Safety Operations Centre (Sandbox)</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --surface: #ffffff; --border: #cbd5e1;
+      --text: #0f172a; --muted: #475569; --navy: #0b1426;
+      --blue: #2563eb; --teal: #0d9488; --critical: #b42318;
+      --warn: #b45309; --ok: #047857;
+    }
+    html[data-theme="dark"] {
+      --bg: #0b1426; --surface: #111f38; --border: #23385d;
+      --text: #f1f5f9; --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .banner { background: #7f1d1d; color: #fff; padding: 8px 20px; font-size: 0.875rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 1.25rem; }
+    .subtitle { font-size: 0.82rem; color: var(--muted); }
+    main { max-width: 1280px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 360px 1fr; gap: 20px; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, button { font-family: inherit; font-size: 0.92rem; border-radius: 6px; }
+    input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); margin-bottom: 10px; }
+    button { cursor: pointer; padding: 8px 14px; border: 1px solid transparent; font-weight: 600; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-teal { background: var(--teal); color: #fff; }
+    .btn-critical { background: var(--critical); color: #fff; }
+    .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; border: 1px solid currentColor; }
+    .sev-P0 { color: #fecaca; background: #7f1d1d; }
+    .sev-P1 { color: #fed7aa; background: #7c2d12; }
+    .sev-P2 { color: #fef08a; background: #713f12; }
+    .sev-P3, .sev-P4 { color: #bae6fd; background: #0c4a6e; }
+    .inc-item { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; cursor: pointer; width: 100%; text-align: left; background: var(--bg); color: var(--text); }
+    .inc-item:hover { border-color: var(--blue); }
+    .inc-item[aria-selected="true"] { border: 2px solid var(--blue); }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 12px 0; }
+    .meta-box { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; background: var(--bg); }
+    .meta-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .meta-val { font-size: 0.9rem; font-weight: 600; margin-top: 2px; word-break: break-word; }
+    .timeline-row { border-left: 3px solid var(--blue); padding: 6px 12px; margin-bottom: 8px; background: var(--bg); border-radius: 0 6px 6px 0; font-size: 0.85rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .sr-only { position: absolute; left: -9999px; }
+  </style>
+</head>
+<body>
+  <div class="banner" role="alert">
+    <span>⚠ SANDBOX SIMULATION ONLY — NOT CONNECTED TO 999 / 112 OR LIVE MONITORING CENTRES</span>
+    <span>Direct public emergency calling (UK 999/112) must always remain available</span>
+  </div>
+  <header>
+    <div>
+      <h1>AEGIS Command</h1>
+      <div class="subtitle">Human Safety Operations Centre — Authorised Operator Console</div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <button id="themeBtn" class="btn-ghost" type="button" aria-label="Toggle light and dark theme">Toggle Theme</button>
+      <button id="refreshBtn" class="btn-ghost" type="button" hidden>Refresh Queue</button>
+      <button id="logoutBtn" class="btn-ghost" type="button" hidden>Sign Out</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card" aria-label="Authentication and Incident Queue">
+      <div id="loginPanel">
+        <h2 style="margin-top:0; font-size:1.05rem;">Operator Sign In</h2>
+        <label for="apiBase">Backend API Base URL</label>
+        <input id="apiBase" value="http://127.0.0.1:8000" />
+        <label for="email">Synthetic Account Email</label>
+        <input id="email" type="email" value="sam.operator@synthetic.example.org" />
+        <label for="password">Password</label>
+        <input id="password" type="password" value="AegisSandbox!Password2026" />
+        <button id="loginBtn" class="btn-primary" type="button" style="width:100%;">Sign In to Sandbox</button>
+        <p id="loginMsg" class="subtitle" aria-live="polite"></p>
+      </div>
+
+      <div id="queuePanel" hidden>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 style="margin:0; font-size:1.05rem;">Live Incident Queue</h2>
+          <span id="queueCount" class="subtitle">0 items</span>
+        </div>
+        <p class="subtitle" style="margin-top:4px;">Severity is always shown with code + text (never colour alone).</p>
+        <div id="incidentList" role="listbox" aria-label="Incidents"></div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Incident Detail">
+      <div id="emptyDetail">
+        <h2 style="margin-top:0; font-size:1.05rem;">Select an incident to inspect</h2>
+        <p class="subtitle">
+          Note: <strong>delivery_state</strong> (server receipt vs responder acknowledgement) is tracked
+          separately from <strong>incident_state</strong>. Never assume dispatch from server receipt alone.
+        </p>
+      </div>
+      <div id="detailPanel" hidden>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h2 id="detTitle" style="margin:0; font-size:1.15rem;">Incident</h2>
+          <span id="detSeverity" class="badge sev-P0">P0 CRITICAL</span>
+        </div>
+        <div class="meta-grid" id="detMeta"></div>
+        <div class="actions">
+          <button id="ackBtn" class="btn-primary" type="button">Acknowledge Incident</button>
+          <button id="handoffBtn" class="btn-teal" type="button">Simulated Partner Handoff</button>
+          <button id="timeoutBtn" class="btn-ghost" type="button">Simulate Partner Timeout</button>
+          <button id="resolveBtn" class="btn-ghost" type="button">Mark Resolved</button>
+        </div>
+        <p id="actionMsg" class="subtitle" aria-live="polite" style="margin-top:8px;"></p>
+        <h3 style="font-size:0.95rem; margin:16px 0 8px;">Audited Timeline</h3>
+        <div id="detTimeline"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let token = null;
+    let baseUrl = "http://127.0.0.1:8000";
+    let selected = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    $("themeBtn").addEventListener("click", () => {
+      const root = document.documentElement;
+      root.setAttribute("data-theme", root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    });
+
+    async function api(path, opts = {}) {
+      const res = await fetch(baseUrl + path, {
+        ...opts,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: "Bearer " + token } : {}),
+          ...(opts.headers || {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      return data;
+    }
+
+    $("loginBtn").addEventListener("click", async () => {
+      baseUrl = $("apiBase").value.replace(/\/$/, "");
+      $("loginMsg").textContent = "Signing in...";
+      try {
+        const data = await api("/api/v1/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email: $("email").value, password: $("password").value }),
+        });
+        token = data.access_token;
+        $("loginPanel").hidden = true;
+        $("queuePanel").hidden = false;
+        $("refreshBtn").hidden = false;
+        $("logoutBtn").hidden = false;
+        await loadQueue();
+      } catch (e) {
+        $("loginMsg").textContent = "Sign-in failed: " + e.message;
+      }
+    });
+
+    $("logoutBtn").addEventListener("click", () => {
+      token = null; selected = null;
+      $("loginPanel").hidden = false;
+      $("queuePanel").hidden = true;
+      $("detailPanel").hidden = true;
+      $("emptyDetail").hidden = false;
+      $("refreshBtn").hidden = true;
+      $("logoutBtn").hidden = true;
+    });
+
+    $("refreshBtn").addEventListener("click", loadQueue);
+
+    async function loadQueue() {
+      const data = await api("/api/v1/incidents");
+      $("queueCount").textContent = `${data.count} incident(s)`;
+      const list = $("incidentList");
+      list.innerHTML = "";
+      if (!data.items.length) {
+        list.innerHTML = `<p class="subtitle">No incidents in queue. Submit a simulated SOS via the device simulator CLI.</p>`;
+        return;
+      }
+      data.items.forEach((inc) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "inc-item";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", selected && selected.id === inc.id ? "true" : "false");
+        btn.innerHTML = `
+          <div style="display:flex; justify-content:space-between; gap:6px;">
+            <span class="badge sev-${inc.severity}">[${inc.severity}]</span>
+            <span style="font-size:0.75rem;">v${inc.version}</span>
+          </div>
+          <div style="font-weight:700; margin-top:4px;">${inc.incident_type}</div>
+          <div class="subtitle">State: ${inc.state} | Delivery: ${inc.delivery_state}</div>
+          ${inc.is_simulated ? `<div class="subtitle">SIMULATED</div>` : ""}
+        `;
+        btn.addEventListener("click", () => openIncident(inc.id));
+        list.appendChild(btn);
+      });
+    }
+
+    async function openIncident(id) {
+      const d = await api(`/api/v1/incidents/${id}`);
+      selected = d;
+      $("emptyDetail").hidden = true;
+      $("detailPanel").hidden = false;
+      $("detTitle").textContent = `${d.incident_type} — ${d.id.slice(0, 8)}`;
+      $("detSeverity").className = `badge sev-${d.severity}`;
+      $("detSeverity").textContent = `${d.severity} ${d.severity === "P0" ? "CRITICAL" : "PRIORITY"}`;
+      const loc = d.latest_location
+        ? `${d.latest_location.latitude.toFixed(4)}, ${d.latest_location.longitude.toFixed(4)} (±${d.latest_location.accuracy_m || "?"}m, ${d.latest_location.freshness})`
+        : "Not provided";
+      $("detMeta").innerHTML = [
+        ["Incident State", d.state],
+        ["Delivery State", d.delivery_state],
+        ["Comm. Preference", d.communication_preference],
+        ["Location (Scoped)", loc],
+        ["Version", "v" + d.version],
+        ["Environment", d.is_simulated ? "SIMULATED SANDBOX" : "LIVE"],
+      ].map(([k, v]) => `<div class="meta-box"><div class="meta-label">${k}</div><div class="meta-val">${v}</div></div>`).join("");
+      $("detTimeline").innerHTML = d.timeline.map((t) =>
+        `<div class="timeline-row"><strong>${t.action}</strong> (${t.from_state || "START"} → ${t.to_state}) · ${t.actor_role} · v${t.version}<div class="subtitle">${t.reason}</div></div>`
+      ).join("");
+      $("actionMsg").textContent = "";
+      await loadQueue();
+    }
+
+    $("ackBtn").addEventListener("click", async () => {
+      if (!selected) return;
+      try {
+        await api(`/api/v1/incidents/${selected.id}/acknowledgements?expected_version=${selected.version}`, { method: "POST" });
+        $("actionMsg").textContent = "Incident acknowledged and audited.";
+        await openIncident(selected.id);
+      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+    });
+
+    $("handoffBtn").addEventListener("click", async () => {
+      if (!selected) return;
+      try {
+        const res = await api(`/api/v1/incidents/${selected.id}/handoff`, { method: "POST", body: JSON.stringify({ simulate_timeout: false }) });
+        $("actionMsg").textContent = res.disclaimer || "Simulated handoff requested.";
+        await openIncident(selected.id);
+      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+    });
+
+    $("timeoutBtn").addEventListener("click", async () => {
+      if (!selected) return;
+      try {
+        const res = await api(`/api/v1/incidents/${selected.id}/handoff`, { method: "POST", body: JSON.stringify({ simulate_timeout: true }) });
+        $("actionMsg").textContent = `Delivery state: ${res.delivery_state} — follow operator fallback SOP.`;
+        await openIncident(selected.id);
+      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+    });
+
+    $("resolveBtn").addEventListener("click", async () => {
+      if (!selected) return;
+      try {
+        await api(`/api/v1/incidents/${selected.id}/actions`, {
+          method: "POST",
+          body: JSON.stringify({ to_state: "RESOLVED", action: "OPERATOR_RESOLVED", reason: "Resolved in sandbox exercise", expected_version: selected.version }),
+        });
+        $("actionMsg").textContent = "Marked RESOLVED (Supervisor required to close P0).";
+        await openIncident(selected.id);
+      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: aegis-postgres
+    environment:
+      POSTGRES_DB: aegis_human
+      POSTGRES_USER: aegis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME_LOCAL_ONLY}
+    ports:
+      - "5432:5432"
+    volumes:
+      - aegis_pgdata:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres_rls.sql:/docker-entrypoint-initdb.d/99_rls.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aegis -d aegis_human"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: aegis-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aegis-backend
+    env_file:
+      - .env.example
+    environment:
+      ENVIRONMENT: local
+      DATABASE_URL: postgresql+asyncpg://aegis:${POSTGRES_PASSWORD:-CHANGE_ME_LOCAL_ONLY}@postgres:5432/aegis_human
+      REDIS_URL: redis://redis:6379/0
+      LIVE_EMERGENCY_INTEGRATIONS_ENABLED: "false"
+      INDIA_ACTIVATION_ENABLED: "false"
+      AI_FEATURES_ENABLED: "false"
+      SIMULATION_MODE: "true"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  aegis_pgdata:

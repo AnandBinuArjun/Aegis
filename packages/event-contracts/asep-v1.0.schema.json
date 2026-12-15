@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegishuman.local/schemas/asep/1.0/event.schema.json",
+  "title": "AEGIS Safety Event Protocol (ASEP) v1.0",
+  "description": "Versioned event envelope for authenticated safety events. Identity and tenant scope are derived strictly from authenticated credentials, never trusted from client payload fields.",
+  "type": "object",
+  "required": ["schema_version", "event_type", "occurred_at"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.\\d+$",
+      "default": "1.0"
+    },
+    "event_id": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "device_id": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "SOS_ACTIVATED",
+        "DURESS_ALERT",
+        "SAFETY_CHECK_MISSED",
+        "SAFETY_SESSION_STARTED",
+        "SAFETY_SESSION_COMPLETED",
+        "LOCATION_UPDATED",
+        "DEVICE_DISCONNECTED",
+        "DIGITAL_THREAT_REPORTED",
+        "EVIDENCE_SUBMITTED",
+        "SOS"
+      ]
+    },
+    "trigger_source": {
+      "type": "string",
+      "maxLength": 64,
+      "default": "APP_BUTTON"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "location": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["latitude", "longitude"],
+          "additionalProperties": false,
+          "properties": {
+            "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+            "longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+            "accuracy_m": { "type": ["number", "null"], "minimum": 0, "maximum": 50000 },
+            "captured_at": { "type": ["string", "null"], "format": "date-time" }
+          }
+        }
+      ]
+    },
+    "battery_pct": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+    "connectivity_status": { "type": ["string", "null"], "maxLength": 32 },
+    "communication_preference": {
+      "type": "string",
+      "enum": ["silent", "callback", "text_only", "no_preference"],
+      "default": "silent"
+    },
+    "nonce": { "type": ["string", "null"], "maxLength": 128 },
+    "sequence_number": { "type": ["integer", "null"], "minimum": 0 },
+    "idempotency_key": { "type": ["string", "null"], "maxLength": 128 },
+    "signature_b64": { "type": ["string", "null"], "maxLength": 512 },
+    "summary": { "type": ["string", "null"], "maxLength": 500 }
+  }
+}

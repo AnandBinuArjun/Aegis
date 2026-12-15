@@ -1,0 +1,99 @@
+name: AEGIS HUMAN CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-test-and-security:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[dev]"
+
+      - name: Run automated pytest suite
+        env:
+          ENVIRONMENT: test
+          LIVE_EMERGENCY_INTEGRATIONS_ENABLED: "false"
+          INDIA_ACTIVATION_ENABLED: "false"
+          AI_FEATURES_ENABLED: "false"
+          SIMULATION_MODE: "true"
+        run: pytest -v
+
+      - name: Static security scan (Bandit)
+        run: bandit -r app workers -ll -q
+
+      - name: Dependency audit (pip-audit)
+        run: pip-audit || true
+
+      - name: Generate CycloneDX SBOM
+        run: python -m cyclonedx_py environment --output-file sbom.json || true
+
+  validate-asep-schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate JSON schema syntax
+        run: python -c "import json; json.load(open('packages/event-contracts/asep-v1.0.schema.json'))"
+
+  postgres-migrations-and-rls:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4-alpine
+        env:
+          POSTGRES_DB: aegis_human
+          POSTGRES_USER: aegis
+          POSTGRES_PASSWORD: ci_only_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aegis -d aegis_human"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+asyncpg://aegis:ci_only_test_password@127.0.0.1:5432/aegis_human
+      LIVE_EMERGENCY_INTEGRATIONS_ENABLED: "false"
+      INDIA_ACTIVATION_ENABLED: "false"
+      AI_FEATURES_ENABLED: "false"
+      SIMULATION_MODE: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install ".[dev]"
+      - name: Verify Alembic upgrade and downgrade
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+      - name: Apply PostgreSQL RLS policy script
+        run: psql "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/aegis_human" -f infrastructure/docker/postgres_rls.sql
+      - name: Run full pytest suite against PostgreSQL
+        working-directory: backend
+        run: pytest -v

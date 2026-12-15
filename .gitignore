@@ -1,0 +1,36 @@
+# Secrets & local environment overrides
+.env
+.env.*
+!.env.example
+
+# Databases & local encrypted evidence test artifacts
+*.db
+*.db-wal
+*.db-shm
+data/
+test_evidence_store/
+test_evidence_store_p2/
+
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+sbom.json
+
+# Node / Web / Mobile
+node_modules/
+.next/
+dist/
+build/
+.expo/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

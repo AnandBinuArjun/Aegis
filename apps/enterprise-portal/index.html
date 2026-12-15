@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS Enterprise — Institutional Safety Portal (Sandbox)</title>
+  <style>
+    :root { --bg:#f8fafc; --surface:#ffffff; --border:#cbd5e1; --text:#0f172a; --muted:#475569; --navy:#0b1426; --blue:#2563eb; --teal:#0d9488; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+    .banner { background:var(--navy); color:#fff; padding:8px 20px; font-size:0.84rem; font-weight:600; }
+    header { background:var(--surface); border-bottom:1px solid var(--border); padding:14px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+    main { max-width:1120px; margin:0 auto; padding:20px; display:grid; gap:18px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:18px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; }
+    .stat { border:1px solid var(--border); border-radius:8px; padding:12px; background:var(--bg); }
+    .stat-label { font-size:0.75rem; color:var(--muted); text-transform:uppercase; }
+    .stat-val { font-size:1.5rem; font-weight:800; color:var(--navy); }
+    input, button { font-family:inherit; font-size:0.92rem; padding:8px 12px; border-radius:6px; border:1px solid var(--border); }
+    button { cursor:pointer; font-weight:600; }
+    .btn-primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+    .btn-ghost { background:transparent; color:var(--text); }
+    table { width:100%; border-collapse:collapse; font-size:0.88rem; margin-top:10px; }
+    th, td { border-bottom:1px solid var(--border); text-align:left; padding:8px; }
+    .privacy-pill { display:inline-block; background:#ccfbf1; color:#115e59; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:700; }
+  </style>
+</head>
+<body>
+  <div class="banner">AEGIS ENTERPRISE — SANDBOX ONLY · Institutional admins receive aggregated analytics only (no individual locations or private evidence).</div>
+  <header>
+    <div><strong>AEGIS Enterprise</strong> <span style="color:var(--muted); font-size:0.85rem;">Institutional Safety Management</span></div>
+    <button id="logoutBtn" class="btn-ghost" type="button" hidden>Sign Out</button>
+  </header>
+  <main>
+    <section class="card" id="loginCard">
+      <h2 style="margin-top:0;">Organisation Admin Sign In</h2>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px;">
+        <input id="apiBase" value="http://127.0.0.1:8000" aria-label="API Base URL" />
+        <input id="email" type="email" value="nina.admin@synthetic.example.org" aria-label="Email" />
+        <input id="password" type="password" value="AegisSandbox!Password2026" aria-label="Password" />
+        <button id="loginBtn" class="btn-primary" type="button">Sign In</button>
+      </div>
+      <p id="loginMsg" style="color:var(--muted); font-size:0.85rem;" aria-live="polite"></p>
+    </section>
+
+    <div id="portalContent" hidden style="display:grid; gap:18px;">
+      <section class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h2 id="orgTitle" style="margin:0;">Organisation</h2>
+          <span class="privacy-pill">Privacy-Preserving Aggregate View</span>
+        </div>
+        <p id="orgCoverage" style="color:var(--muted); font-size:0.88rem; margin-bottom:14px;"></p>
+        <div class="grid" id="statsGrid"></div>
+      </section>
+
+      <section class="card">
+        <h3 style="margin-top:0;">Enrolled Members</h3>
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead>
+          <tbody id="membersBody"></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h3 style="margin-top:0;">Webhook Subscriptions (SSRF-Protected HTTPS Only)</h3>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <input id="webhookUrl" placeholder="https://example.org/aegis-webhook" style="flex:1; min-width:260px;" aria-label="Webhook HTTPS URL" />
+          <button id="addWebhookBtn" class="btn-primary" type="button">Add Webhook</button>
+        </div>
+        <p id="whMsg" style="color:var(--muted); font-size:0.84rem;" aria-live="polite"></p>
+        <ul id="webhooksList" style="font-size:0.88rem;"></ul>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    let token = null, base = "http://127.0.0.1:8000";
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, opts = {}) {
+      const r = await fetch(base + path, {
+        ...opts,
+        headers: { "Content-Type":"application/json", ...(token ? { Authorization:"Bearer "+token } : {}), ...(opts.headers||{}) }
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+      return d;
+    }
+
+    async function refreshAll() {
+      const [org, analytics, members, webhooks] = await Promise.all([
+        api("/api/v1/organisations/current"),
+        api("/api/v1/organisations/current/analytics"),
+        api("/api/v1/organisations/current/members"),
+        api("/api/v1/integrations/webhooks"),
+      ]);
+      $("orgTitle").textContent = `${org.name} (${org.country_code} · ${org.region})`;
+      $("orgCoverage").textContent = `Coverage: ${org.coverage_hours} | Plan: ${org.subscription_plan}`;
+      const p0 = (analytics.incidents_by_severity || {}).P0 || 0;
+      const totalInc = Object.values(analytics.incidents_by_severity || {}).reduce((a,b)=>a+b, 0);
+      $("statsGrid").innerHTML = [
+        ["Enrolled Members", analytics.enrolled_members],
+        ["Total Incidents (Agg.)", totalInc],
+        ["P0 Critical (Agg.)", p0],
+        ["Webhook Endpoints", webhooks.items.length],
+      ].map(([l,v]) => `<div class="stat"><div class="stat-label">${l}</div><div class="stat-val">${v}</div></div>`).join("");
+      $("membersBody").innerHTML = members.items.map(m =>
+        `<tr><td>${m.full_name}</td><td>${m.email}</td><td><code>${m.role}</code></td><td>${m.status}</td></tr>`
+      ).join("");
+      $("webhooksList").innerHTML = webhooks.items.length
+        ? webhooks.items.map(w => `<li><code>${w.target_url}</code> (${w.is_active ? "ACTIVE" : "INACTIVE"})</li>`).join("")
+        : `<li style="color:var(--muted);">No webhooks configured.</li>`;
+    }
+
+    $("loginBtn").addEventListener("click", async () => {
+      base = $("apiBase").value.replace(/\/$/, "");
+      try {
+        const d = await api("/api/v1/auth/login", { method:"POST", body:JSON.stringify({ email:$("email").value, password:$("password").value }) });
+        token = d.access_token;
+        $("loginCard").hidden = true;
+        $("portalContent").hidden = false;
+        $("logoutBtn").hidden = false;
+        await refreshAll();
+      } catch (e) { $("loginMsg").textContent = "Sign-in failed: " + e.message; }
+    });
+
+    $("logoutBtn").addEventListener("click", () => {
+      token = null; $("loginCard").hidden = false; $("portalContent").hidden = true; $("logoutBtn").hidden = true;
+    });
+
+    $("addWebhookBtn").addEventListener("click", async () => {
+      try {
+        await api("/api/v1/integrations/webhooks", { method:"POST", body:JSON.stringify({ target_url:$("webhookUrl").value }) });
+        $("whMsg").textContent = "Webhook added (HMAC-SHA256 signed).";
+        $("webhookUrl").value = "";
+        await refreshAll();
+      } catch (e) { $("whMsg").textContent = "Rejected: " + e.message; }
+    });
+  </script>
+</body>
+</html>
