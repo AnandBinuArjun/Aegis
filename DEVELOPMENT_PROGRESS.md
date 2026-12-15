@@ -1,7 +1,7 @@
 # Development Progress Log
 
 **Last updated:** 2026-12-15  
-**Current milestone:** Phase 15 complete (`tenant_scoped_session`, removed `Math.random()` fallback + 6/6 Node tests, mobile `tsconfig.json`, Playwright E2E suite added, CI mobile job added).
+**Current milestone:** Phase 16 wired (`redis_client.py` fail-closed prod lifespan, `test_redis_live_integration.py`, CI `redis-multi-instance` & `playwright-browser-e2e` jobs). Marked `INCOMPLETE` locally pending live CI/PG/Redis/Chromium/device execution.
 
 ## Status Legend
 `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `BLOCKED` | `REQUIRES_HUMAN_APPROVAL` | `DEFERRED`
