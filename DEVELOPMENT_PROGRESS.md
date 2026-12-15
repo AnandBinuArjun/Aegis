@@ -1,7 +1,7 @@
 # Development Progress Log
 
 **Last updated:** 2026-12-15  
-**Current milestone:** Phase 14 complete (mobile queue data-loss fixed + 6/6 Node tests, Command UI XSS fixed, Redis WS tickets, expanded PG RLS tests, SOS burst measured 10/10 at avg 237.3ms, Bandit 0 High/Med).
+**Current milestone:** Phase 15 complete (`tenant_scoped_session`, removed `Math.random()` fallback + 6/6 Node tests, mobile `tsconfig.json`, Playwright E2E suite added, CI mobile job added).
 
 ## Status Legend
 `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `BLOCKED` | `REQUIRES_HUMAN_APPROVAL` | `DEFERRED`

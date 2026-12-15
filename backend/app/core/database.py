@@ -105,6 +105,27 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             await session.close()
 
 
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def tenant_scoped_session(tenant_id: str) -> AsyncGenerator[AsyncSession, None]:
+    """Open an explicit transaction-scoped DB session bound to `tenant_id` for workers/jobs."""
+    if not tenant_id:
+        raise ValueError("tenant_id is required for tenant_scoped_session")
+    factory = get_session_factory()
+    async with factory() as session:
+        try:
+            await set_tenant_context(session, tenant_id)
+            yield session
+        finally:
+            try:
+                await reset_tenant_context(session)
+            except Exception:
+                pass
+            await session.close()
+
+
 async def reset_engine() -> None:
     global _engine, _session_factory
     if _engine is not None:

@@ -65,15 +65,12 @@ async function getDefaultStorage(): Promise<SecureStorageLike> {
 }
 
 function generateSecureId(): string {
-  const bytes = new Uint8Array(12);
-  if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === "function") {
-    globalThis.crypto.getRandomValues(bytes);
-    return (
-      "evt-" +
-      Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
-    );
+  if (!globalThis.crypto || typeof globalThis.crypto.getRandomValues !== "function") {
+    throw new Error("CSPRNG unavailable: refusing to generate non-cryptographic event ID.");
   }
-  return `evt-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  const bytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(bytes);
+  return "evt-" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 let writeChain: Promise<unknown> = Promise.resolve();
