@@ -173,5 +173,19 @@ class SecureCommandWebSocketHub:
         return len(self._connections.get(tenant_id, []))
 
 
-ws_ticket_store = WebSocketTicketStore()
+ws_ticket_store: Any = WebSocketTicketStore()
 ws_hub = SecureCommandWebSocketHub()
+
+
+def get_ws_ticket_store() -> Any:
+    return ws_ticket_store
+
+
+def set_ws_ticket_store(store: Any) -> None:
+    global ws_ticket_store
+    ws_ticket_store = store
+
+
+def reset_ws_ticket_store() -> None:
+    global ws_ticket_store
+    ws_ticket_store = WebSocketTicketStore()

@@ -33,18 +33,33 @@ def test_live_redis_multi_instance_tickets_and_rate_limiter():
     assert client_a.ping() is True
     assert client_b.ping() is True
 
-    # 1. Cross-instance single-use WS ticket
-    store_a = RedisWebSocketTicketStore(client_a, ttl_seconds=30)
-    store_b = RedisWebSocketTicketStore(client_b, ttl_seconds=30)
-    ticket, ttl = store_a.issue(
-        user_id="op-live-1", tenant_id="tenant-live-1", role="SAFETY_OPERATOR", session_id="s-1"
-    )
-    assert ttl == 30
-    consumed = store_b.consume(ticket)
-    assert consumed is not None
-    assert consumed.tenant_id == "tenant-live-1"
-    assert store_a.consume(ticket) is None
-    assert store_b.consume(ticket) is None
+    # 1. Runtime lifespan wiring activates RedisWebSocketTicketStore
+    import os
+    from app.core.config import get_settings
+    from app.core.redis_client import close_redis_client, configure_redis_backends
+    from app.incidents.ws_security import get_ws_ticket_store, reset_ws_ticket_store
+
+    os.environ["REDIS_URL"] = REDIS_URL
+    get_settings.cache_clear()
+    try:
+        info = configure_redis_backends()
+        assert info["redis_configured"] is True
+        assert info["ws_tickets"] == "redis"
+
+        runtime_store = get_ws_ticket_store()
+        store_b = RedisWebSocketTicketStore(client_b, ttl_seconds=30)
+        ticket, ttl = runtime_store.issue(
+            user_id="op-live-1", tenant_id="tenant-live-1", role="SAFETY_OPERATOR", session_id="s-1"
+        )
+        assert ttl == 30
+        consumed = store_b.consume(ticket)
+        assert consumed is not None
+        assert consumed.tenant_id == "tenant-live-1"
+        assert runtime_store.consume(ticket) is None
+        assert store_b.consume(ticket) is None
+    finally:
+        close_redis_client()
+        reset_ws_ticket_store()
 
     # 2. Shared atomic rate limiting across Instance A and Instance B
     rl_a = SlidingWindowRateLimiter(backend=RedisSlidingWindowBackend(client_a))

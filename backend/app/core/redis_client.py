@@ -12,6 +12,7 @@ from typing import Any
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.rate_limit import RedisSlidingWindowBackend, rate_limiter
+from app.incidents.ws_security import RedisWebSocketTicketStore, set_ws_ticket_store
 
 logger = get_logger("redis")
 
@@ -35,8 +36,9 @@ def configure_redis_backends() -> dict[str, Any]:
         client.ping()
         _redis_client = client
         rate_limiter.set_backend(RedisSlidingWindowBackend(client))
-        logger.info("Redis runtime backends enabled (rate limiter + health)")
-        return {"redis_configured": True, "mode": "redis"}
+        set_ws_ticket_store(RedisWebSocketTicketStore(client))
+        logger.info("Redis runtime backends enabled (rate limiter + WS ticket store)")
+        return {"redis_configured": True, "mode": "redis", "ws_tickets": "redis"}
     except Exception as exc:
         if settings.environment in ("pilot", "production"):
             raise RuntimeError(

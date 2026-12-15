@@ -108,6 +108,7 @@ jobs:
       - name: Install Playwright and Chromium
         run: |
           python -m pip install --upgrade pip pytest playwright
+          pip install "./backend"
           playwright install --with-deps chromium
       - name: Run Command Dashboard Playwright E2E & XSS tests
         run: pytest -v tests/e2e/test_command_dashboard_playwright.py
@@ -161,6 +162,18 @@ jobs:
           POSTGRES_ADMIN_TEST_URL: postgresql+asyncpg://aegis:ci_only_test_password@127.0.0.1:5432/aegis_human
           POSTGRES_RLS_TEST_URL: postgresql+asyncpg://aegis_app:CHANGE_ME_USE_SECRETS_MANAGER@127.0.0.1:5432/aegis_human
         run: pytest -v tests/test_postgres_rls_integration.py
+      - name: Verify PostgreSQL backup and restore drill
+        run: |
+          START=$(date +%s)
+          pg_dump "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/aegis_human" -f /tmp/aegis_backup.sql
+          psql "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/postgres" -c "CREATE DATABASE aegis_restore_check;"
+          psql "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/aegis_restore_check" -q -f /tmp/aegis_backup.sql
+          SRC_COUNT=$(psql -tAc "SELECT count(*) FROM incidents;" "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/aegis_human")
+          DST_COUNT=$(psql -tAc "SELECT count(*) FROM incidents;" "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/aegis_restore_check")
+          END=$(date +%s)
+          echo "RESTORE_DRILL: src_incidents=$SRC_COUNT dst_incidents=$DST_COUNT duration_s=$((END - START))"
+          test "$SRC_COUNT" -eq "$DST_COUNT"
+          rm -f /tmp/aegis_backup.sql
       - name: Run full pytest suite
         working-directory: backend
         run: pytest -v

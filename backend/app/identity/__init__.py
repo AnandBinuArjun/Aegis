@@ -25,7 +25,7 @@ from app.core.security import (
     verify_password,
     verify_totp,
 )
-from app.incidents.ws_security import ws_hub, ws_ticket_store
+from app.incidents.ws_security import get_ws_ticket_store, ws_hub
 from app.models import AuthSession, Organisation, OrganisationMembership, User
 
 router = APIRouter(prefix="/auth", tags=["Identity & Auth"])
@@ -327,7 +327,7 @@ async def issue_websocket_ticket(
 
     Prevents exposing long-lived bearer JWTs in WebSocket URL query strings.
     """
-    ticket, ttl = ws_ticket_store.issue(
+    ticket, ttl = get_ws_ticket_store().issue(
         user_id=principal.user_id,
         tenant_id=principal.tenant_id,
         role=principal.role.value,

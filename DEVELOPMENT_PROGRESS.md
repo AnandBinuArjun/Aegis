@@ -1,7 +1,7 @@
 # Development Progress Log
 
 **Last updated:** 2026-12-15  
-**Current milestone:** Phase 16 wired (`redis_client.py` fail-closed prod lifespan, `test_redis_live_integration.py`, CI `redis-multi-instance` & `playwright-browser-e2e` jobs). Marked `INCOMPLETE` locally pending live CI/PG/Redis/Chromium/device execution.
+**Current milestone:** Phase 17 wired (runtime `RedisWebSocketTicketStore`, live Playwright login→SOS→ACK E2E, CI `pg_dump`/restore drill). Marked `INCOMPLETE` locally pending CI confirmation and external mobile/pilot gates.
 
 ## Status Legend
 `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `BLOCKED` | `REQUIRES_HUMAN_APPROVAL` | `DEFERRED`

@@ -38,8 +38,8 @@ from app.core.security import (
 from app.incidents.state_machine import DeliveryState, IncidentState, can_transition
 from app.incidents.ws_security import (
     MAX_WS_MESSAGE_BYTES,
+    get_ws_ticket_store,
     ws_hub,
-    ws_ticket_store,
 )
 from app.models import (
     DeliveryReceipt,
@@ -1072,7 +1072,7 @@ async def command_websocket(ws: WebSocket, tenant_id: str):
         await ws.close(code=1008, reason="Origin not allowed")
         return
 
-    ticket = ws_ticket_store.consume(ws.query_params.get("ticket"))
+    ticket = get_ws_ticket_store().consume(ws.query_params.get("ticket"))
     if ticket is None:
         await ws.close(code=1008, reason="Valid single-use ws ticket required")
         return
