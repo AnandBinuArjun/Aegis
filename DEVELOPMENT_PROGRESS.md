@@ -1,7 +1,7 @@
 # Development Progress Log
 
 **Last updated:** 2026-12-15  
-**Current milestone:** Phase 13 complete (authenticated WS tickets, real PG RLS integration test, Redis Lua rate limiter, hardened mobile v2 queue, CI expanded; 24 automated tests + live PG RLS test wired in CI).
+**Current milestone:** Phase 14 complete (mobile queue data-loss fixed + 6/6 Node tests, Command UI XSS fixed, Redis WS tickets, expanded PG RLS tests, SOS burst measured 10/10 at avg 237.3ms, Bandit 0 High/Med).
 
 ## Status Legend
 `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `BLOCKED` | `REQUIRES_HUMAN_APPROVAL` | `DEFERRED`

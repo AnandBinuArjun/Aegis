@@ -11,10 +11,11 @@ Security controls:
 
 from __future__ import annotations
 
+import json
 import secrets
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from fastapi import WebSocket
@@ -32,6 +33,49 @@ class WebSocketTicket:
     role: str
     session_id: str
     expires_at: float
+
+
+class RedisWebSocketTicketStore:
+    """Atomic multi-instance WebSocket ticket store backed by Redis (`SET EX` + `GETDEL`).
+
+    Allows Instance A to issue a single-use 30s ticket consumed atomically by Instance B.
+    """
+
+    def __init__(self, redis_client: Any, ttl_seconds: int = WS_TICKET_TTL_SECONDS) -> None:
+        self._redis = redis_client
+        self._ttl = ttl_seconds
+
+    def issue(self, *, user_id: str, tenant_id: str, role: str, session_id: str) -> tuple[str, int]:
+        raw = secrets.token_urlsafe(32)
+        payload = json.dumps(
+            {
+                "user_id": user_id,
+                "tenant_id": tenant_id,
+                "role": role,
+                "session_id": session_id,
+                "expires_at": time.time() + self._ttl,
+            }
+        )
+        self._redis.set(f"aegis:wst:{raw}", payload, ex=self._ttl)
+        return raw, self._ttl
+
+    def consume(self, ticket: str | None) -> WebSocketTicket | None:
+        if not ticket:
+            return None
+        key = f"aegis:wst:{ticket}"
+        raw = self._redis.getdel(key)
+        if not raw:
+            return None
+        data = json.loads(raw)
+        if float(data["expires_at"]) <= time.time():
+            return None
+        return WebSocketTicket(
+            user_id=data["user_id"],
+            tenant_id=data["tenant_id"],
+            role=data["role"],
+            session_id=data["session_id"],
+            expires_at=float(data["expires_at"]),
+        )
 
 
 class WebSocketTicketStore:

@@ -510,6 +510,15 @@
     });
     $("searchInput").addEventListener("input", renderQueue);
 
+    function esc(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function showToast(msg, kind = "") {
       const el = $("actionToast");
       el.hidden = false;
@@ -637,13 +646,13 @@
           : "badge-delivery";
         btn.innerHTML = `
           <div class="inc-card-top">
-            <span class="badge badge-${inc.severity}">${sevLabel(inc.severity)}</span>
-            <span class="mono" style="font-size:0.72rem; color:var(--muted);">v${inc.version}</span>
+            <span class="badge badge-${esc(inc.severity)}">${esc(sevLabel(inc.severity))}</span>
+            <span class="mono" style="font-size:0.72rem; color:var(--muted);">v${esc(inc.version)}</span>
           </div>
-          <div class="inc-card-title">${inc.incident_type}</div>
+          <div class="inc-card-title">${esc(inc.incident_type)}</div>
           <div class="inc-card-meta">
-            <span class="badge badge-state">${inc.state}</span>
-            <span class="badge ${delivCls}">${inc.delivery_state}</span>
+            <span class="badge badge-state">${esc(inc.state)}</span>
+            <span class="badge ${esc(delivCls)}">${esc(inc.delivery_state)}</span>
             ${inc.is_simulated ? `<span class="badge badge-sim">SIM</span>` : ""}
           </div>
         `;
@@ -695,22 +704,22 @@
         ["Location (Scoped)", loc],
         ["Optimistic Version", "v" + d.version],
         ["Stale Device Clock", d.stale_device_clock ? "YES — Review" : "No"],
-      ].map(([k, v]) => `<div class="meta-box"><div class="meta-label">${k}</div><div class="meta-val">${v}</div></div>`).join("");
+      ].map(([k, v]) => `<div class="meta-box"><div class="meta-label">${esc(k)}</div><div class="meta-val">${esc(v)}</div></div>`).join("");
 
       $("detReceipts").innerHTML = (d.delivery_receipts || []).length
         ? d.delivery_receipts.map((r) => `
           <div class="tl-item receipt">
-            <strong>${r.stage}</strong> · ${r.channel}${r.is_simulated ? " [SIM]" : ""}
-            <div style="color:var(--text-secondary); margin-top:2px;">${r.detail}</div>
-            <div class="tl-time">${r.recorded_at}</div>
+            <strong>${esc(r.stage)}</strong> · ${esc(r.channel)}${r.is_simulated ? " [SIM]" : ""}
+            <div style="color:var(--text-secondary); margin-top:2px;">${esc(r.detail)}</div>
+            <div class="tl-time">${esc(r.recorded_at)}</div>
           </div>`).join("")
         : `<p class="brand-sub">No delivery receipts recorded.</p>`;
 
       $("detTimeline").innerHTML = d.timeline.map((t) => `
         <div class="tl-item">
-          <strong>${t.action}</strong> <span class="mono" style="font-size:0.74rem;">(${t.from_state || "START"} → ${t.to_state})</span>
-          <div style="color:var(--text-secondary); margin-top:2px;">${t.actor_role} · v${t.version} — ${t.reason}</div>
-          <div class="tl-time">${t.created_at}</div>
+          <strong>${esc(t.action)}</strong> <span class="mono" style="font-size:0.74rem;">(${esc(t.from_state || "START")} → ${esc(t.to_state)})</span>
+          <div style="color:var(--text-secondary); margin-top:2px;">${esc(t.actor_role)} · v${esc(t.version)} — ${esc(t.reason)}</div>
+          <div class="tl-time">${esc(t.created_at)}</div>
         </div>`).join("");
 
       $("actionToast").hidden = true;

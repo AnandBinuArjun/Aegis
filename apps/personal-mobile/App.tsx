@@ -79,9 +79,16 @@ export default function App() {
     };
 
     setDeliveryState("LOCAL_PENDING");
-    await enqueuePendingEvent(event);
-    setPendingCount((await loadPendingEvents()).length);
-    setStatusMessage("Event saved locally — transmitting authenticated SOS...");
+    try {
+      await enqueuePendingEvent(event);
+      setPendingCount((await loadPendingEvents()).length);
+      setStatusMessage("Event saved locally — transmitting authenticated SOS...");
+    } catch (queueErr: any) {
+      setDeliveryState("DELIVERY_FAILED");
+      setStatusMessage(
+        `CRITICAL: Could not persist SOS locally (${queueErr.message}). Attempting direct send; call 999 or 112 in immediate danger.`
+      );
+    }
 
     try {
       const receipt = await submitAuthenticatedSos(apiBaseUrl, event);

@@ -137,7 +137,7 @@ async def test_postgres_rls_restricted_role_isolation():
             ).all()
             assert rows_after == [], "Tenant context leaked across pooled transaction!"
 
-        # 6. Append-only audit_events blocks DELETE/UPDATE for aegis_app
+        # 6. Append-only audit_events and chain_of_custody_events block DELETE/UPDATE for aegis_app
         async with app_eng.begin() as conn:
             await conn.execute(
                 text("SELECT set_config('app.current_tenant_id', :tid, true)"),
@@ -145,6 +145,10 @@ async def test_postgres_rls_restricted_role_isolation():
             )
             with pytest.raises(Exception):
                 await conn.execute(text("DELETE FROM audit_events"))
+            with pytest.raises(Exception):
+                await conn.execute(text("UPDATE audit_events SET outcome = 'TAMPERED'"))
+            with pytest.raises(Exception):
+                await conn.execute(text("DELETE FROM chain_of_custody_events"))
     finally:
         await app_eng.dispose()
         await admin_eng.dispose()
