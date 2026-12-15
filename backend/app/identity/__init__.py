@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit import record_audit
 from app.core.database import get_db
 from app.core.security import (
+    OPERATOR_ROLES,
     Principal,
     Role,
     create_access_token,
@@ -20,9 +21,11 @@ from app.core.security import (
     get_current_principal,
     hash_opaque_token,
     hash_password,
+    require_roles,
     verify_password,
     verify_totp,
 )
+from app.incidents.ws_security import ws_hub, ws_ticket_store
 from app.models import AuthSession, Organisation, OrganisationMembership, User
 
 router = APIRouter(prefix="/auth", tags=["Identity & Auth"])
@@ -231,6 +234,7 @@ async def refresh_tokens(payload: RefreshRequest, db: AsyncSession = Depends(get
         if reused is not None:
             reused.revoked_at = datetime.now(timezone.utc)
             reused.revoke_reason = "REFRESH_TOKEN_REUSE_DETECTED"
+            await ws_hub.revoke_session(reused.id)
             await record_audit(
                 db,
                 tenant_id=reused.tenant_id,
@@ -301,6 +305,7 @@ async def logout(
     if auth_sess and auth_sess.revoked_at is None:
         auth_sess.revoked_at = datetime.now(timezone.utc)
         auth_sess.revoke_reason = "USER_LOGOUT"
+        await ws_hub.revoke_session(auth_sess.id)
         await record_audit(
             db,
             tenant_id=principal.tenant_id,
@@ -312,6 +317,27 @@ async def logout(
         )
         await db.commit()
     return {"status": "LOGGED_OUT"}
+
+
+@router.post("/ws-ticket")
+async def issue_websocket_ticket(
+    principal: Principal = Depends(require_roles(OPERATOR_ROLES)),
+):
+    """Issue a short-lived (30s), single-use ticket for /api/v1/ws/command/{tenant_id}.
+
+    Prevents exposing long-lived bearer JWTs in WebSocket URL query strings.
+    """
+    ticket, ttl = ws_ticket_store.issue(
+        user_id=principal.user_id,
+        tenant_id=principal.tenant_id,
+        role=principal.role.value,
+        session_id=principal.session_id,
+    )
+    return {
+        "ticket": ticket,
+        "expires_in_seconds": ttl,
+        "tenant_id": principal.tenant_id,
+    }
 
 
 @router.get("/me")

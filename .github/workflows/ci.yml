@@ -103,6 +103,12 @@ jobs:
         run: |
           which psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
           psql "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/aegis_human" -f infrastructure/docker/postgres_rls.sql
+      - name: Verify live PostgreSQL RLS enforcement as restricted aegis_app role
+        working-directory: backend
+        env:
+          POSTGRES_ADMIN_TEST_URL: postgresql+asyncpg://aegis:ci_only_test_password@127.0.0.1:5432/aegis_human
+          POSTGRES_RLS_TEST_URL: postgresql+asyncpg://aegis_app:CHANGE_ME_USE_SECRETS_MANAGER@127.0.0.1:5432/aegis_human
+        run: pytest -v tests/test_postgres_rls_integration.py
       - name: Run full pytest suite
         working-directory: backend
         run: pytest -v

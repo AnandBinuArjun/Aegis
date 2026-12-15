@@ -36,6 +36,11 @@ from app.core.security import (
     verify_ed25519_signature,
 )
 from app.incidents.state_machine import DeliveryState, IncidentState, can_transition
+from app.incidents.ws_security import (
+    MAX_WS_MESSAGE_BYTES,
+    ws_hub,
+    ws_ticket_store,
+)
 from app.models import (
     DeliveryReceipt,
     Device,
@@ -111,31 +116,7 @@ class HandoffRequest(BaseModel):
     reason: str = Field(default="Monitoring partner escalation", max_length=300)
 
 
-# --- Tenant-scoped WebSocket Broadcast Hub ---
-
-
-class CommandWebSocketHub:
-    def __init__(self) -> None:
-        self._connections: dict[str, set[WebSocket]] = {}
-
-    async def connect(self, tenant_id: str, ws: WebSocket) -> None:
-        await ws.accept()
-        self._connections.setdefault(tenant_id, set()).add(ws)
-
-    def disconnect(self, tenant_id: str, ws: WebSocket) -> None:
-        if tenant_id in self._connections:
-            self._connections[tenant_id].discard(ws)
-
-    async def broadcast(self, tenant_id: str, message: dict[str, Any]) -> None:
-        conns = list(self._connections.get(tenant_id, set()))
-        for ws in conns:
-            try:
-                await ws.send_json(message)
-            except Exception:
-                self.disconnect(tenant_id, ws)
-
-
-ws_hub = CommandWebSocketHub()
+# WebSocket hub imported from app.incidents.ws_security (authenticated single-use tickets)
 
 
 def _ensure_aware(dt: datetime) -> datetime:
@@ -1075,9 +1056,85 @@ async def request_partner_handoff(
 
 @router.websocket("/ws/command/{tenant_id}")
 async def command_websocket(ws: WebSocket, tenant_id: str):
-    await ws_hub.connect(tenant_id, ws)
+    """Authenticated, origin-checked, tenant-isolated operator WebSocket.
+
+    Rejects connection BEFORE ws.accept() if:
+    - Origin header is present and not in CORS_ALLOWED_ORIGINS.
+    - Single-use ticket is missing, expired, or already consumed.
+    - Ticket tenant_id does not match requested tenant_id.
+    - Role is not an authorised operator role.
+    - Auth session has been revoked or user/membership is inactive.
+    - Connection limit per tenant/user is exceeded.
+    """
+    settings = get_settings()
+    origin = ws.headers.get("origin")
+    if origin and origin not in settings.cors_origins_list:
+        await ws.close(code=1008, reason="Origin not allowed")
+        return
+
+    ticket = ws_ticket_store.consume(ws.query_params.get("ticket"))
+    if ticket is None:
+        await ws.close(code=1008, reason="Valid single-use ws ticket required")
+        return
+
+    if ticket.tenant_id != tenant_id:
+        await ws.close(code=1008, reason="Cross-tenant subscription denied")
+        return
+
+    try:
+        role = Role(ticket.role)
+    except ValueError:
+        await ws.close(code=1008, reason="Invalid role")
+        return
+    if role not in OPERATOR_ROLES:
+        await ws.close(code=1008, reason="Operator role required")
+        return
+
+    from app.core.database import get_session_factory
+    from app.models import AuthSession, OrganisationMembership, User
+
+    factory = get_session_factory()
+    async with factory() as session:
+        auth_sess = (
+            await session.execute(select(AuthSession).where(AuthSession.id == ticket.session_id))
+        ).scalar_one_or_none()
+        if auth_sess is None or auth_sess.revoked_at is not None:
+            await ws.close(code=1008, reason="Session revoked")
+            return
+        user = (
+            await session.execute(select(User).where(User.id == ticket.user_id))
+        ).scalar_one_or_none()
+        if user is None or user.status != "ACTIVE":
+            await ws.close(code=1008, reason="User inactive")
+            return
+        mem = (
+            await session.execute(
+                select(OrganisationMembership).where(
+                    OrganisationMembership.tenant_id == ticket.tenant_id,
+                    OrganisationMembership.user_id == ticket.user_id,
+                    OrganisationMembership.status == "ACTIVE",
+                )
+            )
+        ).scalar_one_or_none()
+        if mem is None:
+            await ws.close(code=1008, reason="Membership inactive")
+            return
+
+    if not ws_hub.can_connect(ticket.tenant_id, ticket.user_id):
+        await ws.close(code=1008, reason="Connection limit exceeded")
+        return
+
+    await ws.accept()
+    conn = ws_hub.register(ws, ticket.tenant_id, ticket.user_id, ticket.session_id)
     try:
         while True:
-            await ws.receive_text()
+            text_msg = await ws.receive_text()
+            if len(text_msg.encode("utf-8")) > MAX_WS_MESSAGE_BYTES:
+                await ws.close(code=1009, reason="Message too large")
+                break
+            if text_msg.strip().lower() == "ping":
+                await ws.send_json({"type": "pong"})
     except WebSocketDisconnect:
-        ws_hub.disconnect(tenant_id, ws)
+        pass
+    finally:
+        ws_hub.disconnect(conn)

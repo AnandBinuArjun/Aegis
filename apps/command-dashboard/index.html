@@ -125,6 +125,8 @@
 
   <script>
     let token = null;
+    let tenantId = null;
+    let ws = null;
     let baseUrl = "http://127.0.0.1:8000";
     let selected = null;
 
@@ -158,18 +160,34 @@
           body: JSON.stringify({ email: $("email").value, password: $("password").value }),
         });
         token = data.access_token;
+        tenantId = data.user.tenant_id;
         $("loginPanel").hidden = true;
         $("queuePanel").hidden = false;
         $("refreshBtn").hidden = false;
         $("logoutBtn").hidden = false;
         await loadQueue();
+        await connectCommandWebSocket();
       } catch (e) {
         $("loginMsg").textContent = "Sign-in failed: " + e.message;
       }
     });
 
+    async function connectCommandWebSocket() {
+      if (!token || !tenantId) return;
+      try {
+        const ticketRes = await api("/api/v1/auth/ws-ticket", { method: "POST" });
+        const wsBase = baseUrl.replace(/^http/, "ws");
+        ws = new WebSocket(`${wsBase}/api/v1/ws/command/${encodeURIComponent(ticketRes.tenant_id)}?ticket=${encodeURIComponent(ticketRes.ticket)}`);
+        ws.onmessage = () => { loadQueue().catch(() => {}); };
+        ws.onclose = () => { ws = null; };
+      } catch (e) {
+        $("actionMsg").textContent = "Live stream unavailable (using manual/polling refresh): " + e.message;
+      }
+    }
+
     $("logoutBtn").addEventListener("click", () => {
-      token = null; selected = null;
+      if (ws) { ws.close(); ws = null; }
+      token = null; tenantId = null; selected = null;
       $("loginPanel").hidden = false;
       $("queuePanel").hidden = true;
       $("detailPanel").hidden = true;

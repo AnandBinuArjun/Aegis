@@ -1,7 +1,7 @@
 # Development Progress Log
 
 **Last updated:** 2026-12-15  
-**Current milestone:** Phase 12 hardening complete (P0–P11 implemented; 20/20 tests across suites verified, Bandit 0 High/Med, 57 OpenAPI paths).
+**Current milestone:** Phase 13 complete (authenticated WS tickets, real PG RLS integration test, Redis Lua rate limiter, hardened mobile v2 queue, CI expanded; 24 automated tests + live PG RLS test wired in CI).
 
 ## Status Legend
 `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `BLOCKED` | `REQUIRES_HUMAN_APPROVAL` | `DEFERRED`
