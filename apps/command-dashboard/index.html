@@ -3,139 +3,526 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AEGIS Command — Human Safety Operations Centre (Sandbox)</title>
+  <title>AEGIS Command — Human Safety Operations Centre</title>
   <style>
     :root {
-      --bg: #f8fafc; --surface: #ffffff; --border: #cbd5e1;
-      --text: #0f172a; --muted: #475569; --navy: #0b1426;
-      --blue: #2563eb; --teal: #0d9488; --critical: #b42318;
-      --warn: #b45309; --ok: #047857;
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --surface-hover: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #334155;
+      --muted: #64748b;
+      --navy: #0b1426;
+      --blue: #2563eb;
+      --blue-soft: rgba(37, 99, 235, 0.10);
+      --teal: #0d9488;
+      --teal-soft: rgba(13, 148, 136, 0.12);
+      --critical: #b42318;
+      --critical-bg: #fef2f2;
+      --critical-border: #fecaca;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --ok: #047857;
+      --ok-bg: #ecfdf5;
+      --ok-border: #a7f3d0;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.10);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
+
     html[data-theme="dark"] {
-      --bg: #0b1426; --surface: #111f38; --border: #23385d;
-      --text: #f1f5f9; --muted: #94a3b8;
+      --bg: #080d18;
+      --surface: #0f1729;
+      --surface-2: #141f36;
+      --surface-hover: #1a2742;
+      --border: #1e2d4a;
+      --border-strong: #2d426a;
+      --text: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --muted: #8fa3bf;
+      --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.16);
+      --teal: #2dd4bf;
+      --teal-soft: rgba(45, 212, 191, 0.14);
+      --critical: #fca5a5;
+      --critical-bg: rgba(180, 35, 24, 0.24);
+      --critical-border: rgba(248, 113, 113, 0.45);
+      --warn: #fcd34d;
+      --warn-bg: rgba(180, 83, 9, 0.22);
+      --warn-border: rgba(251, 191, 36, 0.4);
+      --ok: #6ee7b7;
+      --ok-bg: rgba(4, 120, 87, 0.22);
+      --ok-border: rgba(52, 211, 153, 0.4);
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.45);
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
-    .banner { background: #7f1d1d; color: #fff; padding: 8px 20px; font-size: 0.875rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    h1 { margin: 0; font-size: 1.25rem; }
-    .subtitle { font-size: 0.82rem; color: var(--muted); }
-    main { max-width: 1280px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 360px 1fr; gap: 20px; }
-    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
-    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
-    input, select, button { font-family: inherit; font-size: 0.92rem; border-radius: 6px; }
-    input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); margin-bottom: 10px; }
-    button { cursor: pointer; padding: 8px 14px; border: 1px solid transparent; font-weight: 600; }
-    button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-    .btn-primary { background: var(--blue); color: #fff; }
-    .btn-teal { background: var(--teal); color: #fff; }
-    .btn-critical { background: var(--critical); color: #fff; }
-    .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
-    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; border: 1px solid currentColor; }
-    .sev-P0 { color: #fecaca; background: #7f1d1d; }
-    .sev-P1 { color: #fed7aa; background: #7c2d12; }
-    .sev-P2 { color: #fef08a; background: #713f12; }
-    .sev-P3, .sev-P4 { color: #bae6fd; background: #0c4a6e; }
-    .inc-item { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; cursor: pointer; width: 100%; text-align: left; background: var(--bg); color: var(--text); }
-    .inc-item:hover { border-color: var(--blue); }
-    .inc-item[aria-selected="true"] { border: 2px solid var(--blue); }
-    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 12px 0; }
-    .meta-box { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; background: var(--bg); }
-    .meta-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .meta-val { font-size: 0.9rem; font-weight: 600; margin-top: 2px; word-break: break-word; }
-    .timeline-row { border-left: 3px solid var(--blue); padding: 6px 12px; margin-bottom: 8px; background: var(--bg); border-radius: 0 6px 6px 0; font-size: 0.85rem; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .sr-only { position: absolute; left: -9999px; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 2.5px solid var(--blue);
+      outline-offset: 2px;
+    }
+
+    /* Safety Disclosure Ribbon */
+    .safety-bar {
+      background: #7f1d1d;
+      color: #ffffff;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 7px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      letter-spacing: 0.01em;
+    }
+    .safety-bar span { display: inline-flex; align-items: center; gap: 7px; }
+
+    /* Top Navigation Bar */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 36px; height: 36px; border-radius: 9px;
+      background: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
+      display: grid; place-items: center; color: #fff; flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+    }
+    .brand-title { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
+    .brand-sub { font-size: 0.75rem; color: var(--muted); }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .nav-links { display: flex; align-items: center; gap: 4px; margin-right: 8px; }
+    .nav-links a {
+      font-size: 0.8rem; color: var(--muted); text-decoration: none;
+      padding: 6px 10px; border-radius: 6px; font-weight: 500;
+    }
+    .nav-links a:hover { background: var(--surface-hover); color: var(--text); }
+
+    /* Live Stream Status Pill */
+    .stream-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.74rem; font-weight: 700; padding: 5px 10px;
+      border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--muted);
+      letter-spacing: 0.03em;
+    }
+    .stream-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .stream-pill.live { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
+    .stream-pill.live .stream-dot { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25); }
+    .stream-pill.warn { color: var(--warn); border-color: var(--warn-border); background: var(--warn-bg); }
+    .stream-pill.warn .stream-dot { background: #f59e0b; }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-family: inherit; font-size: 0.84rem; font-weight: 600;
+      padding: 8px 13px; border-radius: var(--radius-sm);
+      border: 1px solid transparent; cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+      white-space: nowrap;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+    .btn-teal { background: #0d9488; color: #fff; }
+    .btn-teal:hover:not(:disabled) { background: #0f766e; }
+    .btn-danger { background: #b42318; color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #912018; }
+    .btn-ghost {
+      background: var(--surface-2); color: var(--text-secondary);
+      border-color: var(--border-strong);
+    }
+    .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+
+    .input {
+      width: 100%; padding: 9px 12px; font-family: inherit; font-size: 0.88rem;
+      color: var(--text); background: var(--surface-2);
+      border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    }
+    .input::placeholder { color: var(--muted); }
+    label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; }
+
+    /* Auth Screen */
+    .auth-wrap {
+      flex: 1; display: grid; place-items: center; padding: 36px 20px;
+    }
+    .auth-card {
+      width: 100%; max-width: 440px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 30px; box-shadow: var(--shadow-lg);
+    }
+    .auth-card h1 { margin: 0 0 6px; font-size: 1.4rem; letter-spacing: -0.02em; }
+    .auth-card p { margin: 0 0 22px; font-size: 0.88rem; color: var(--muted); }
+    .field { margin-bottom: 14px; }
+    .quick-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .role-hint { font-size: 0.74rem; color: var(--muted); grid-column: 1 / -1; margin-bottom: 2px; }
+
+    /* Workspace Container */
+    .workspace {
+      width: 100%; max-width: 1420px; margin: 0 auto; padding: 20px 24px 36px;
+      display: flex; flex-direction: column; gap: 18px;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+    }
+    @media (max-width: 860px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .kpi-label { font-size: 0.73rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+    .kpi.crit .kpi-value { color: var(--critical); }
+    .kpi.teal .kpi-value { color: var(--teal); }
+    .kpi.ok .kpi-value { color: var(--ok); }
+    .kpi-sub { font-size: 0.74rem; color: var(--muted); }
+
+    /* Split Panes */
+    .split {
+      display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 18px; align-items: start;
+    }
+    @media (max-width: 980px) { .split { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+    }
+    .panel-head {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .panel-head h2 { margin: 0; font-size: 0.96rem; font-weight: 700; }
+    .panel-body { padding: 16px 18px; }
+
+    /* Queue Controls */
+    .filter-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 12px; }
+    .chip {
+      font-size: 0.74rem; font-weight: 600; padding: 4px 10px;
+      border-radius: 999px; border: 1px solid var(--border-strong);
+      background: var(--surface-2); color: var(--muted); cursor: pointer;
+    }
+    .chip.active { background: var(--blue-soft); color: var(--blue); border-color: var(--blue); }
+
+    .inc-list { display: flex; flex-direction: column; gap: 8px; max-height: 620px; overflow-y: auto; padding-right: 2px; }
+    .inc-card {
+      width: 100%; text-align: left; background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px 13px;
+      cursor: pointer; color: var(--text);
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    .inc-card:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .inc-card[aria-selected="true"] {
+      background: var(--blue-soft); border-color: var(--blue);
+      box-shadow: inset 3px 0 0 var(--blue);
+    }
+    .inc-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .inc-card-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 4px; }
+    .inc-card-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.74rem; color: var(--muted); align-items: center; }
+
+    /* Badges (Always icon + text — never colour alone) */
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 0.72rem;
+      font-weight: 700; border: 1px solid transparent; letter-spacing: 0.02em;
+    }
+    .badge-P0 { color: var(--critical); background: var(--critical-bg); border-color: var(--critical-border); }
+    .badge-P1 { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+    .badge-P2 { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+    .badge-P3, .badge-P4 { color: var(--blue); background: var(--blue-soft); border-color: var(--blue); }
+    .badge-sim { color: var(--muted); background: var(--surface); border-color: var(--border-strong); font-family: var(--mono); font-size: 0.68rem; }
+    .badge-state { color: var(--text-secondary); background: var(--surface); border-color: var(--border-strong); }
+    .badge-delivery { color: var(--teal); background: var(--teal-soft); border-color: var(--teal); }
+    .badge-ack { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-border); }
+    .badge-fail { color: var(--critical); background: var(--critical-bg); border-color: var(--critical-border); }
+
+    /* 8-Stage Delivery Stepper */
+    .stepper {
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px;
+      margin: 16px 0;
+    }
+    @media (max-width: 760px) { .stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .step {
+      padding: 8px 6px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); text-align: center; font-size: 0.68rem;
+      color: var(--muted); font-weight: 600; line-height: 1.25;
+    }
+    .step.done { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
+    .step.current { border-color: var(--blue); background: var(--blue-soft); color: var(--text); font-weight: 700; }
+    .step.ack { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok); }
+    .step.err { border-color: var(--critical-border); background: var(--critical-bg); color: var(--critical); }
+
+    /* Metadata Grid */
+    .meta-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px;
+      margin: 14px 0;
+    }
+    .meta-box {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 10px 12px;
+    }
+    .meta-label { font-size: 0.7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .meta-val { font-size: 0.86rem; font-weight: 600; margin-top: 3px; word-break: break-word; }
+    .mono { font-family: var(--mono); }
+
+    /* Action Bar & Toast */
+    .action-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 0 4px;
+      border-top: 1px solid var(--border); margin-top: 14px;
+    }
+    .toast {
+      margin-top: 10px; padding: 10px 13px; border-radius: 8px;
+      font-size: 0.84rem; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text-secondary);
+    }
+    .toast.ok { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok); }
+    .toast.err { border-color: var(--critical-border); background: var(--critical-bg); color: var(--critical); }
+
+    /* Timelines */
+    .two-col-timelines {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;
+      margin-top: 18px;
+    }
+    .tl-heading { font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 10px; }
+    .tl-item {
+      border-left: 3px solid var(--blue); background: var(--surface-2);
+      border-radius: 0 8px 8px 0; padding: 8px 12px; margin-bottom: 8px;
+      font-size: 0.82rem;
+    }
+    .tl-item.receipt { border-left-color: var(--teal); }
+    .tl-time { font-family: var(--mono); font-size: 0.71rem; color: var(--muted); margin-top: 2px; }
+
+    /* Empty State */
+    .empty {
+      padding: 52px 24px; text-align: center; color: var(--muted);
+    }
+    .empty svg { opacity: 0.45; margin-bottom: 12px; }
+    .empty h3 { margin: 0 0 6px; font-size: 1rem; color: var(--text); }
+    .empty p { margin: 0 auto; max-width: 440px; font-size: 0.86rem; }
   </style>
 </head>
 <body>
-  <div class="banner" role="alert">
-    <span>⚠ SANDBOX SIMULATION ONLY — NOT CONNECTED TO 999 / 112 OR LIVE MONITORING CENTRES</span>
-    <span>Direct public emergency calling (UK 999/112) must always remain available</span>
+  <div class="safety-bar" role="alert">
+    <span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      SANDBOX SIMULATION ONLY — Not connected to 999 / 112 or live monitoring centres
+    </span>
+    <span>Server receipt NEVER implies responder dispatch · Direct emergency calling always available</span>
   </div>
-  <header>
-    <div>
-      <h1>AEGIS Command</h1>
-      <div class="subtitle">Human Safety Operations Centre — Authorised Operator Console</div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">AEGIS Command</div>
+        <div class="brand-sub">Human Safety Operations Centre</div>
+      </div>
     </div>
-    <div style="display:flex; gap:8px; align-items:center;">
-      <button id="themeBtn" class="btn-ghost" type="button" aria-label="Toggle light and dark theme">Toggle Theme</button>
-      <button id="refreshBtn" class="btn-ghost" type="button" hidden>Refresh Queue</button>
-      <button id="logoutBtn" class="btn-ghost" type="button" hidden>Sign Out</button>
+    <div class="topbar-right">
+      <nav class="nav-links" aria-label="Other portals">
+        <a href="/website/index.html">Website</a>
+        <a href="/enterprise-portal/index.html">Enterprise</a>
+        <a href="/admin-console/index.html">Compliance</a>
+        <a href="/guardian-portal/index.html">Guardian</a>
+      </nav>
+      <span id="streamPill" class="stream-pill" hidden><span class="stream-dot"></span><span id="streamText">OFFLINE</span></span>
+      <button id="themeBtn" class="btn btn-ghost btn-sm" type="button" aria-label="Toggle light and dark theme">Light / Dark</button>
+      <button id="refreshBtn" class="btn btn-ghost btn-sm" type="button" hidden>Refresh</button>
+      <button id="logoutBtn" class="btn btn-ghost btn-sm" type="button" hidden>Sign Out</button>
     </div>
   </header>
 
-  <main>
-    <section class="card" aria-label="Authentication and Incident Queue">
-      <div id="loginPanel">
-        <h2 style="margin-top:0; font-size:1.05rem;">Operator Sign In</h2>
+  <!-- Authentication View -->
+  <section id="loginView" class="auth-wrap" aria-label="Operator sign in">
+    <div class="auth-card">
+      <h1>Operator Sign In</h1>
+      <p>Authenticate with a synthetic sandbox operator or supervisor account to access your tenant's incident queue.</p>
+      <div class="field">
         <label for="apiBase">Backend API Base URL</label>
-        <input id="apiBase" value="http://127.0.0.1:8000" />
+        <input id="apiBase" class="input mono" value="http://127.0.0.1:8000" />
+      </div>
+      <div class="field">
         <label for="email">Synthetic Account Email</label>
-        <input id="email" type="email" value="sam.operator@synthetic.example.org" />
+        <input id="email" class="input" type="email" value="sam.operator@synthetic.example.org" />
+      </div>
+      <div class="field">
         <label for="password">Password</label>
-        <input id="password" type="password" value="AegisSandbox!Password2026" />
-        <button id="loginBtn" class="btn-primary" type="button" style="width:100%;">Sign In to Sandbox</button>
-        <p id="loginMsg" class="subtitle" aria-live="polite"></p>
+        <input id="password" class="input" type="password" value="AegisSandbox!Password2026" />
       </div>
+      <button id="loginBtn" class="btn btn-primary" type="button" style="width:100%; padding:11px;">Sign In to Control Room</button>
+      <div id="loginMsg" class="toast err" hidden aria-live="polite"></div>
 
-      <div id="queuePanel" hidden>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h2 style="margin:0; font-size:1.05rem;">Live Incident Queue</h2>
-          <span id="queueCount" class="subtitle">0 items</span>
-        </div>
-        <p class="subtitle" style="margin-top:4px;">Severity is always shown with code + text (never colour alone).</p>
-        <div id="incidentList" role="listbox" aria-label="Incidents"></div>
+      <div class="quick-roles">
+        <div class="role-hint">Quick-fill synthetic sandbox accounts:</div>
+        <button id="fillOpBtn" class="btn btn-ghost btn-sm" type="button">Safety Operator</button>
+        <button id="fillSupBtn" class="btn btn-ghost btn-sm" type="button">Supervisor (P0 Close)</button>
       </div>
+    </div>
+  </section>
+
+  <!-- Authenticated Control-Room Workspace -->
+  <main id="workspaceView" class="workspace" hidden>
+    <section class="kpi-grid" aria-label="Operational metrics">
+      <div class="kpi"><span class="kpi-label">Total Incidents</span><span id="kpiTotal" class="kpi-value">0</span><span class="kpi-sub">Scoped to tenant</span></div>
+      <div class="kpi crit"><span class="kpi-label">Unack. P0 Critical</span><span id="kpiP0" class="kpi-value">0</span><span class="kpi-sub">Requires human review</span></div>
+      <div class="kpi teal"><span class="kpi-label">Transport Accepted</span><span id="kpiTransport" class="kpi-value">0</span><span class="kpi-sub">Not yet acknowledged</span></div>
+      <div class="kpi ok"><span class="kpi-label">Human Acknowledged</span><span id="kpiAck" class="kpi-value">0</span><span class="kpi-sub">Confirmed by operator</span></div>
     </section>
 
-    <section class="card" aria-label="Incident Detail">
-      <div id="emptyDetail">
-        <h2 style="margin-top:0; font-size:1.05rem;">Select an incident to inspect</h2>
-        <p class="subtitle">
-          Note: <strong>delivery_state</strong> (server receipt vs responder acknowledgement) is tracked
-          separately from <strong>incident_state</strong>. Never assume dispatch from server receipt alone.
-        </p>
-      </div>
-      <div id="detailPanel" hidden>
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <h2 id="detTitle" style="margin:0; font-size:1.15rem;">Incident</h2>
-          <span id="detSeverity" class="badge sev-P0">P0 CRITICAL</span>
+    <div class="split">
+      <!-- Incident Queue -->
+      <section class="panel" aria-label="Incident queue">
+        <div class="panel-head">
+          <h2>Incident Queue</h2>
+          <span id="queueCount" class="badge badge-sim">0</span>
         </div>
-        <div class="meta-grid" id="detMeta"></div>
-        <div class="actions">
-          <button id="ackBtn" class="btn-primary" type="button">Acknowledge Incident</button>
-          <button id="escalateBtn" class="btn-critical" type="button">Escalate</button>
-          <button id="handoffBtn" class="btn-teal" type="button">Simulated Partner Handoff</button>
-          <button id="timeoutBtn" class="btn-ghost" type="button">Simulate Partner Timeout</button>
-          <button id="resolveBtn" class="btn-ghost" type="button">Mark Resolved</button>
-          <button id="outboxBtn" class="btn-ghost" type="button">Process Outbox</button>
-          <button id="reconcileBtn" class="btn-ghost" type="button">Check Stuck P0/P1</button>
+        <div class="panel-body">
+          <input id="searchInput" class="input" placeholder="Search type, ID, or state..." aria-label="Search incidents" />
+          <div class="filter-row" role="group" aria-label="Filter incidents by severity">
+            <button class="chip active" data-filter="ALL" type="button">All</button>
+            <button class="chip" data-filter="P0" type="button">P0 Critical</button>
+            <button class="chip" data-filter="P1" type="button">P1 High</button>
+            <button class="chip" data-filter="P2" type="button">P2 Medium</button>
+            <button class="chip" data-filter="UNACK" type="button">Unacknowledged</button>
+          </div>
+          <div id="incidentList" class="inc-list" role="listbox" aria-label="Incidents"></div>
         </div>
-        <p id="actionMsg" class="subtitle" aria-live="polite" style="margin-top:8px;"></p>
-        <h3 style="font-size:0.95rem; margin:16px 0 8px;">Delivery Receipt Timeline (8-Stage Model)</h3>
-        <div id="detReceipts"></div>
-        <h3 style="font-size:0.95rem; margin:16px 0 8px;">Audited Incident Lifecycle Timeline</h3>
-        <div id="detTimeline"></div>
-      </div>
-    </section>
+      </section>
+
+      <!-- Incident Detail -->
+      <section class="panel" aria-label="Incident detail">
+        <div id="emptyDetail" class="empty">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <h3>Select an incident to inspect</h3>
+          <p><strong>delivery_state</strong> tracks transport and acknowledgement separately from <strong>incident_state</strong>. Run the device simulator CLI to inject a signed synthetic SOS.</p>
+          <div style="margin-top:16px; display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+            <button id="outboxEmptyBtn" class="btn btn-ghost btn-sm" type="button">Process Outbox</button>
+            <button id="reconcileEmptyBtn" class="btn btn-ghost btn-sm" type="button">Check Stuck P0/P1</button>
+          </div>
+        </div>
+
+        <div id="detailContent" hidden>
+          <div class="panel-head">
+            <div>
+              <h2 id="detTitle" style="font-size:1.05rem;">Incident</h2>
+              <div id="detSub" class="brand-sub mono"></div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <span id="detSeverity" class="badge badge-P0">▲ P0 CRITICAL</span>
+              <span id="detSimBadge" class="badge badge-sim">SIMULATED</span>
+            </div>
+          </div>
+
+          <div class="panel-body">
+            <!-- 6-step visual delivery progress (strictly honest!) -->
+            <div class="tl-heading" style="margin-bottom:4px;">Delivery Verification Pipeline</div>
+            <div id="deliveryStepper" class="stepper" aria-label="Delivery state progression"></div>
+
+            <div id="detMeta" class="meta-grid"></div>
+
+            <div class="action-bar">
+              <button id="ackBtn" class="btn btn-primary" type="button">Acknowledge</button>
+              <button id="escalateBtn" class="btn btn-danger" type="button">Escalate</button>
+              <button id="handoffBtn" class="btn btn-teal" type="button">Partner Handoff (Sim)</button>
+              <button id="timeoutBtn" class="btn btn-ghost" type="button">Simulate Timeout</button>
+              <button id="resolveBtn" class="btn btn-ghost" type="button">Mark Resolved</button>
+              <button id="outboxBtn" class="btn btn-ghost" type="button">Process Outbox</button>
+              <button id="reconcileBtn" class="btn btn-ghost" type="button">Check Stuck P0/P1</button>
+            </div>
+            <div id="actionToast" class="toast" hidden aria-live="polite"></div>
+
+            <div class="two-col-timelines">
+              <div>
+                <h3 class="tl-heading">Delivery Receipts</h3>
+                <div id="detReceipts"></div>
+              </div>
+              <div>
+                <h3 class="tl-heading">Audited Lifecycle Timeline</h3>
+                <div id="detTimeline"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   </main>
 
   <script>
-    let token = null;
-    let tenantId = null;
-    let ws = null;
+    let token = null, tenantId = null, ws = null, selected = null;
     let baseUrl = "http://127.0.0.1:8000";
-    let selected = null;
-
+    let allIncidents = [];
+    let activeFilter = "ALL";
+    let pollTimer = null;
     const $ = (id) => document.getElementById(id);
 
     $("themeBtn").addEventListener("click", () => {
       const root = document.documentElement;
       root.setAttribute("data-theme", root.getAttribute("data-theme") === "dark" ? "light" : "dark");
     });
+    $("fillOpBtn").addEventListener("click", () => { $("email").value = "sam.operator@synthetic.example.org"; });
+    $("fillSupBtn").addEventListener("click", () => { $("email").value = "claire.supervisor@synthetic.example.org"; });
+
+    document.querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        activeFilter = chip.dataset.filter;
+        renderQueue();
+      });
+    });
+    $("searchInput").addEventListener("input", renderQueue);
+
+    function showToast(msg, kind = "") {
+      const el = $("actionToast");
+      el.hidden = false;
+      el.className = "toast" + (kind ? " " + kind : "");
+      el.textContent = msg;
+    }
+
+    function setStream(mode, text) {
+      const pill = $("streamPill");
+      pill.hidden = false;
+      pill.className = "stream-pill" + (mode ? " " + mode : "");
+      $("streamText").textContent = text;
+    }
 
     async function api(path, opts = {}) {
       const res = await fetch(baseUrl + path, {
@@ -153,176 +540,255 @@
 
     $("loginBtn").addEventListener("click", async () => {
       baseUrl = $("apiBase").value.replace(/\/$/, "");
-      $("loginMsg").textContent = "Signing in...";
+      $("loginMsg").hidden = true;
+      $("loginBtn").disabled = true;
       try {
         const data = await api("/api/v1/auth/login", {
           method: "POST",
-          body: JSON.stringify({ email: $("email").value, password: $("password").value }),
+          body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value }),
         });
         token = data.access_token;
         tenantId = data.user.tenant_id;
-        $("loginPanel").hidden = true;
-        $("queuePanel").hidden = false;
+        $("loginView").hidden = true;
+        $("workspaceView").hidden = false;
         $("refreshBtn").hidden = false;
         $("logoutBtn").hidden = false;
         await loadQueue();
-        await connectCommandWebSocket();
+        await connectWebSocket();
+        pollTimer = setInterval(() => loadQueue().catch(() => {}), 15000);
       } catch (e) {
         $("loginMsg").textContent = "Sign-in failed: " + e.message;
+        $("loginMsg").hidden = false;
+      } finally {
+        $("loginBtn").disabled = false;
       }
     });
-
-    async function connectCommandWebSocket() {
-      if (!token || !tenantId) return;
-      try {
-        const ticketRes = await api("/api/v1/auth/ws-ticket", { method: "POST" });
-        const wsBase = baseUrl.replace(/^http/, "ws");
-        ws = new WebSocket(`${wsBase}/api/v1/ws/command/${encodeURIComponent(ticketRes.tenant_id)}?ticket=${encodeURIComponent(ticketRes.ticket)}`);
-        ws.onmessage = () => { loadQueue().catch(() => {}); };
-        ws.onclose = () => { ws = null; };
-      } catch (e) {
-        $("actionMsg").textContent = "Live stream unavailable (using manual/polling refresh): " + e.message;
-      }
-    }
 
     $("logoutBtn").addEventListener("click", () => {
       if (ws) { ws.close(); ws = null; }
-      token = null; tenantId = null; selected = null;
-      $("loginPanel").hidden = false;
-      $("queuePanel").hidden = true;
-      $("detailPanel").hidden = true;
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      token = null; tenantId = null; selected = null; allIncidents = [];
+      $("loginView").hidden = false;
+      $("workspaceView").hidden = true;
+      $("detailContent").hidden = true;
       $("emptyDetail").hidden = false;
       $("refreshBtn").hidden = true;
       $("logoutBtn").hidden = true;
+      $("streamPill").hidden = true;
     });
 
-    $("refreshBtn").addEventListener("click", loadQueue);
+    async function connectWebSocket() {
+      if (!token || !tenantId) return;
+      try {
+        const t = await api("/api/v1/auth/ws-ticket", { method: "POST" });
+        const wsBase = baseUrl.replace(/^http/, "ws");
+        ws = new WebSocket(`${wsBase}/api/v1/ws/command/${encodeURIComponent(t.tenant_id)}?ticket=${encodeURIComponent(t.ticket)}`);
+        ws.onopen = () => setStream("live", "LIVE WS");
+        ws.onmessage = () => { loadQueue().catch(() => {}); };
+        ws.onclose = () => { ws = null; setStream("warn", "POLLING 15s"); };
+        ws.onerror = () => { setStream("warn", "POLLING 15s"); };
+      } catch {
+        setStream("warn", "POLLING 15s");
+      }
+    }
+
+    $("refreshBtn").addEventListener("click", () => loadQueue());
 
     async function loadQueue() {
       const data = await api("/api/v1/incidents");
-      $("queueCount").textContent = `${data.count} incident(s)`;
+      allIncidents = data.items || [];
+      $("kpiTotal").textContent = allIncidents.length;
+      $("kpiP0").textContent = allIncidents.filter((i) => i.severity === "P0" && !i.acknowledged_at).length;
+      $("kpiTransport").textContent = allIncidents.filter((i) => i.delivery_state === "TRANSPORT_ACCEPTED").length;
+      $("kpiAck").textContent = allIncidents.filter((i) => i.delivery_state === "RESPONDER_ACKNOWLEDGED").length;
+      renderQueue();
+    }
+
+    function sevLabel(s) {
+      if (s === "P0") return "▲ P0 CRITICAL";
+      if (s === "P1") return "◆ P1 HIGH";
+      if (s === "P2") return "● P2 MEDIUM";
+      return `○ ${s}`;
+    }
+
+    function renderQueue() {
+      const q = $("searchInput").value.trim().toLowerCase();
+      const filtered = allIncidents.filter((i) => {
+        if (activeFilter === "UNACK" && i.acknowledged_at) return false;
+        if (["P0", "P1", "P2"].includes(activeFilter) && i.severity !== activeFilter) return false;
+        if (!q) return true;
+        return `${i.incident_type} ${i.id} ${i.state} ${i.delivery_state}`.toLowerCase().includes(q);
+      });
+      $("queueCount").textContent = filtered.length;
       const list = $("incidentList");
       list.innerHTML = "";
-      if (!data.items.length) {
-        list.innerHTML = `<p class="subtitle">No incidents in queue. Submit a simulated SOS via the device simulator CLI.</p>`;
+      if (!filtered.length) {
+        list.innerHTML = `<div class="empty" style="padding:28px 12px;"><p>No matching incidents. Submit a synthetic SOS via <code>device_simulator.py</code>.</p></div>`;
         return;
       }
-      data.items.forEach((inc) => {
+      filtered.forEach((inc) => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "inc-item";
+        btn.className = "inc-card";
         btn.setAttribute("role", "option");
         btn.setAttribute("aria-selected", selected && selected.id === inc.id ? "true" : "false");
+        const delivCls = inc.delivery_state === "RESPONDER_ACKNOWLEDGED" ? "badge-ack"
+          : (inc.delivery_state === "DELIVERY_FAILED" || inc.delivery_state === "DELIVERY_UNKNOWN") ? "badge-fail"
+          : "badge-delivery";
         btn.innerHTML = `
-          <div style="display:flex; justify-content:space-between; gap:6px;">
-            <span class="badge sev-${inc.severity}">[${inc.severity}]</span>
-            <span style="font-size:0.75rem;">v${inc.version}</span>
+          <div class="inc-card-top">
+            <span class="badge badge-${inc.severity}">${sevLabel(inc.severity)}</span>
+            <span class="mono" style="font-size:0.72rem; color:var(--muted);">v${inc.version}</span>
           </div>
-          <div style="font-weight:700; margin-top:4px;">${inc.incident_type}</div>
-          <div class="subtitle">State: ${inc.state} | Delivery: ${inc.delivery_state}</div>
-          ${inc.is_simulated ? `<div class="subtitle">SIMULATED</div>` : ""}
+          <div class="inc-card-title">${inc.incident_type}</div>
+          <div class="inc-card-meta">
+            <span class="badge badge-state">${inc.state}</span>
+            <span class="badge ${delivCls}">${inc.delivery_state}</span>
+            ${inc.is_simulated ? `<span class="badge badge-sim">SIM</span>` : ""}
+          </div>
         `;
         btn.addEventListener("click", () => openIncident(inc.id));
         list.appendChild(btn);
       });
     }
 
+    function renderStepper(deliveryState) {
+      const steps = [
+        ["EVENT_PERSISTED", "1. Persisted"],
+        ["EVENT_QUEUED", "2. Queued"],
+        ["DISPATCH_ATTEMPTED", "3. Dispatch Try"],
+        ["TRANSPORT_ACCEPTED", "4. Transport OK"],
+        ["DELIVERY_CONFIRMED", "5. Confirmed"],
+        ["RESPONDER_ACKNOWLEDGED", "6. Human ACK"],
+      ];
+      const idx = steps.findIndex(([k]) => k === deliveryState);
+      const isErr = deliveryState === "DELIVERY_FAILED" || deliveryState === "DELIVERY_UNKNOWN";
+      $("deliveryStepper").innerHTML = steps.map(([k, label], i) => {
+        let cls = "step";
+        if (deliveryState === "RESPONDER_ACKNOWLEDGED") cls += " ack";
+        else if (isErr && i === 3) cls += " err";
+        else if (idx >= 0 && i < idx) cls += " done";
+        else if (idx === i) cls += " current";
+        return `<div class="${cls}">${label}</div>`;
+      }).join("");
+    }
+
     async function openIncident(id) {
-      const d = await api(`/api/v1/incidents/${id}`);
+      const d = await api(`/api/v1/incidents/${encodeURIComponent(id)}`);
       selected = d;
       $("emptyDetail").hidden = true;
-      $("detailPanel").hidden = false;
-      $("detTitle").textContent = `${d.incident_type} — ${d.id.slice(0, 8)}`;
-      $("detSeverity").className = `badge sev-${d.severity}`;
-      $("detSeverity").textContent = `${d.severity} ${d.severity === "P0" ? "CRITICAL" : "PRIORITY"}`;
+      $("detailContent").hidden = false;
+      $("detTitle").textContent = d.incident_type;
+      $("detSub").textContent = `ID: ${d.id} · Opened ${d.opened_at.slice(0, 19).replace("T", " ")}Z`;
+      $("detSeverity").className = `badge badge-${d.severity}`;
+      $("detSeverity").textContent = sevLabel(d.severity);
+      $("detSimBadge").textContent = d.is_simulated ? "SIMULATED SANDBOX" : "LIVE";
+      renderStepper(d.delivery_state);
+
       const loc = d.latest_location
-        ? `${d.latest_location.latitude.toFixed(4)}, ${d.latest_location.longitude.toFixed(4)} (±${d.latest_location.accuracy_m || "?"}m, ${d.latest_location.freshness})`
+        ? `${d.latest_location.latitude.toFixed(4)}, ${d.latest_location.longitude.toFixed(4)} (±${d.latest_location.accuracy_m ?? "?"}m · ${d.latest_location.freshness})`
         : "Not provided";
       $("detMeta").innerHTML = [
         ["Incident State", d.state],
         ["Delivery State", d.delivery_state],
         ["Comm. Preference", d.communication_preference],
         ["Location (Scoped)", loc],
-        ["Version", "v" + d.version],
-        ["Environment", d.is_simulated ? "SIMULATED SANDBOX" : "LIVE"],
+        ["Optimistic Version", "v" + d.version],
+        ["Stale Device Clock", d.stale_device_clock ? "YES — Review" : "No"],
       ].map(([k, v]) => `<div class="meta-box"><div class="meta-label">${k}</div><div class="meta-val">${v}</div></div>`).join("");
+
       $("detReceipts").innerHTML = (d.delivery_receipts || []).length
-        ? d.delivery_receipts.map((r) =>
-          `<div class="timeline-row" style="border-left-color:var(--teal);"><strong>${r.stage}</strong> · ${r.channel}${r.is_simulated ? " [SIMULATED]" : ""}<div class="subtitle">${r.recorded_at} — ${r.detail}</div></div>`
-        ).join("")
-        : `<p class="subtitle">No delivery receipts recorded.</p>`;
-      $("detTimeline").innerHTML = d.timeline.map((t) =>
-        `<div class="timeline-row"><strong>${t.action}</strong> (${t.from_state || "START"} → ${t.to_state}) · ${t.actor_role} · v${t.version}<div class="subtitle">${t.reason}</div></div>`
-      ).join("");
-      $("actionMsg").textContent = "";
-      await loadQueue();
+        ? d.delivery_receipts.map((r) => `
+          <div class="tl-item receipt">
+            <strong>${r.stage}</strong> · ${r.channel}${r.is_simulated ? " [SIM]" : ""}
+            <div style="color:var(--text-secondary); margin-top:2px;">${r.detail}</div>
+            <div class="tl-time">${r.recorded_at}</div>
+          </div>`).join("")
+        : `<p class="brand-sub">No delivery receipts recorded.</p>`;
+
+      $("detTimeline").innerHTML = d.timeline.map((t) => `
+        <div class="tl-item">
+          <strong>${t.action}</strong> <span class="mono" style="font-size:0.74rem;">(${t.from_state || "START"} → ${t.to_state})</span>
+          <div style="color:var(--text-secondary); margin-top:2px;">${t.actor_role} · v${t.version} — ${t.reason}</div>
+          <div class="tl-time">${t.created_at}</div>
+        </div>`).join("");
+
+      $("actionToast").hidden = true;
+      renderQueue();
     }
+
+    async function doOutbox() {
+      try {
+        const res = await api("/api/v1/system/outbox/process", { method: "POST" });
+        const msg = `Outbox processed: ${res.processed} published, ${res.retried} retried, ${res.dead_lettered} DLQ.`;
+        if (selected) { await openIncident(selected.id); showToast(msg, "ok"); }
+        else { await loadQueue(); alert(msg); }
+      } catch (e) { showToast("Error: " + e.message, "err"); }
+    }
+
+    async function doReconcile() {
+      try {
+        const res = await api("/api/v1/system/reconcile-stuck?stale_after_seconds=0", { method: "POST" });
+        const msg = `Reconciliation: ${res.stuck_count} unacknowledged P0/P1 incident(s) in intermediate delivery state.`;
+        if (selected) showToast(msg);
+        else alert(msg);
+      } catch (e) { showToast("Error: " + e.message, "err"); }
+    }
+
+    $("outboxBtn").addEventListener("click", doOutbox);
+    $("outboxEmptyBtn").addEventListener("click", doOutbox);
+    $("reconcileBtn").addEventListener("click", doReconcile);
+    $("reconcileEmptyBtn").addEventListener("click", doReconcile);
 
     $("ackBtn").addEventListener("click", async () => {
       if (!selected) return;
       try {
-        await api(`/api/v1/incidents/${selected.id}/acknowledgements?expected_version=${selected.version}`, { method: "POST" });
-        $("actionMsg").textContent = "Incident acknowledged and audited.";
+        await api(`/api/v1/incidents/${encodeURIComponent(selected.id)}/acknowledgements?expected_version=${selected.version}`, { method: "POST" });
         await openIncident(selected.id);
-      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
-    });
-
-    $("handoffBtn").addEventListener("click", async () => {
-      if (!selected) return;
-      try {
-        const res = await api(`/api/v1/incidents/${selected.id}/handoff`, { method: "POST", body: JSON.stringify({ simulate_timeout: false }) });
-        $("actionMsg").textContent = res.disclaimer || "Simulated handoff requested.";
-        await openIncident(selected.id);
-      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
-    });
-
-    $("timeoutBtn").addEventListener("click", async () => {
-      if (!selected) return;
-      try {
-        const res = await api(`/api/v1/incidents/${selected.id}/handoff`, { method: "POST", body: JSON.stringify({ simulate_timeout: true }) });
-        $("actionMsg").textContent = `Delivery state: ${res.delivery_state} — follow operator fallback SOP.`;
-        await openIncident(selected.id);
-      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+        showToast("Human acknowledgement recorded and audited.", "ok");
+      } catch (e) { showToast("Error: " + e.message, "err"); }
     });
 
     $("escalateBtn").addEventListener("click", async () => {
       if (!selected) return;
       try {
-        await api(`/api/v1/incidents/${selected.id}/actions`, {
+        await api(`/api/v1/incidents/${encodeURIComponent(selected.id)}/actions`, {
           method: "POST",
           body: JSON.stringify({ to_state: "ESCALATED", action: "OPERATOR_ESCALATED", reason: "Escalated for supervisor review", expected_version: selected.version }),
         });
-        $("actionMsg").textContent = "Incident escalated.";
         await openIncident(selected.id);
-      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+        showToast("Incident escalated.", "ok");
+      } catch (e) { showToast("Error: " + e.message, "err"); }
     });
 
-    $("outboxBtn").addEventListener("click", async () => {
+    $("handoffBtn").addEventListener("click", async () => {
+      if (!selected) return;
       try {
-        const res = await api("/api/v1/system/outbox/process", { method: "POST" });
-        $("actionMsg").textContent = `Outbox processed: ${res.processed} published, ${res.retried} retried, ${res.dead_lettered} DLQ.`;
-        if (selected) await openIncident(selected.id);
-        else await loadQueue();
-      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+        const res = await api(`/api/v1/incidents/${encodeURIComponent(selected.id)}/handoff`, { method: "POST", body: JSON.stringify({ simulate_timeout: false }) });
+        await openIncident(selected.id);
+        showToast(res.disclaimer || "Simulated transport accepted.", "ok");
+      } catch (e) { showToast("Error: " + e.message, "err"); }
     });
 
-    $("reconcileBtn").addEventListener("click", async () => {
+    $("timeoutBtn").addEventListener("click", async () => {
+      if (!selected) return;
       try {
-        const res = await api("/api/v1/system/reconcile-stuck?stale_after_seconds=0", { method: "POST" });
-        $("actionMsg").textContent = `Reconciliation check: ${res.stuck_count} unacknowledged P0/P1 incident(s) in intermediate delivery state.`;
-      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+        const res = await api(`/api/v1/incidents/${encodeURIComponent(selected.id)}/handoff`, { method: "POST", body: JSON.stringify({ simulate_timeout: true }) });
+        await openIncident(selected.id);
+        showToast(`Delivery state: ${res.delivery_state} — follow operator fallback SOP.`, "err");
+      } catch (e) { showToast("Error: " + e.message, "err"); }
     });
 
     $("resolveBtn").addEventListener("click", async () => {
       if (!selected) return;
       try {
-        await api(`/api/v1/incidents/${selected.id}/actions`, {
+        await api(`/api/v1/incidents/${encodeURIComponent(selected.id)}/actions`, {
           method: "POST",
           body: JSON.stringify({ to_state: "RESOLVED", action: "OPERATOR_RESOLVED", reason: "Resolved in sandbox exercise", expected_version: selected.version }),
         });
-        $("actionMsg").textContent = "Marked RESOLVED (Supervisor required to close P0).";
         await openIncident(selected.id);
-      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+        showToast("Marked RESOLVED (Supervisor role required to close P0).", "ok");
+      } catch (e) { showToast("Error: " + e.message, "err"); }
     });
   </script>
 </body>
