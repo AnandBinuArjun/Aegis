@@ -1,7 +1,7 @@
 # Development Progress Log
 
 **Last updated:** 2026-12-15  
-**Current milestone:** Phase 17 wired (runtime `RedisWebSocketTicketStore`, live Playwright login→SOS→ACK E2E, CI `pg_dump`/restore drill). Marked `INCOMPLETE` locally pending CI confirmation and external mobile/pilot gates.
+**Current milestone:** Phase 18 implemented (cross-instance Redis Pub/Sub WS fanout & revocation + deterministic & live CI tests, Bandit 0 High/Med across 6,012 LOC). Marked `INCOMPLETE` locally pending CI confirmation and remaining external gates.
 
 ## Status Legend
 `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `BLOCKED` | `REQUIRES_HUMAN_APPROVAL` | `DEFERRED`

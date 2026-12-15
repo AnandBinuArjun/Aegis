@@ -125,8 +125,14 @@ class TrackedConnection:
 
 
 class SecureCommandWebSocketHub:
-    def __init__(self) -> None:
+    def __init__(self, instance_id: str | None = None) -> None:
+        self.instance_id = instance_id or f"inst-{secrets.token_hex(6)}"
         self._connections: dict[str, list[TrackedConnection]] = {}
+        self._publisher: Any = None
+        self.telemetry_dropped = 0
+
+    def set_publisher(self, publisher: Any) -> None:
+        self._publisher = publisher
 
     def can_connect(self, tenant_id: str, user_id: str) -> bool:
         tenant_conns = self._connections.get(tenant_id, [])
@@ -145,9 +151,9 @@ class SecureCommandWebSocketHub:
         if conns and conn in conns:
             conns.remove(conn)
 
-    async def revoke_session(self, session_id: str) -> int:
+    async def _revoke_local(self, session_id: str) -> int:
         closed = 0
-        for tenant_id, conns in list(self._connections.items()):
+        for _tenant_id, conns in list(self._connections.items()):
             to_close = [c for c in conns if c.session_id == session_id]
             for c in to_close:
                 self.disconnect(c)
@@ -158,16 +164,85 @@ class SecureCommandWebSocketHub:
                 closed += 1
         return closed
 
-    async def broadcast(self, tenant_id: str, message: dict[str, Any]) -> None:
-        # Minimise payload: never include raw coordinates or user email/name in broadcasts.
-        safe_keys = {"type", "incident_id", "severity", "incident_type", "state", "delivery_state", "version", "is_simulated"}
-        safe_msg = {k: v for k, v in message.items() if k in safe_keys}
+    async def revoke_session(self, session_id: str) -> int:
+        closed = await self._revoke_local(session_id)
+        if self._publisher is not None:
+            try:
+                self._publisher(
+                    json.dumps(
+                        {
+                            "kind": "REVOKE_SESSION",
+                            "origin": self.instance_id,
+                            "session_id": session_id,
+                        }
+                    )
+                )
+            except Exception:
+                self.telemetry_dropped += 1
+        return closed
+
+    async def _broadcast_local(self, tenant_id: str, safe_msg: dict[str, Any]) -> None:
         conns = list(self._connections.get(tenant_id, []))
         for c in conns:
             try:
                 await c.ws.send_json(safe_msg)
             except Exception:
+                self.telemetry_dropped += 1
                 self.disconnect(c)
+
+    @staticmethod
+    def minimise_payload(message: dict[str, Any]) -> dict[str, Any]:
+        safe_keys = {
+            "type",
+            "incident_id",
+            "severity",
+            "incident_type",
+            "state",
+            "delivery_state",
+            "version",
+            "is_simulated",
+        }
+        return {k: v for k, v in message.items() if k in safe_keys}
+
+    async def broadcast(self, tenant_id: str, message: dict[str, Any]) -> None:
+        safe_msg = self.minimise_payload(message)
+        await self._broadcast_local(tenant_id, safe_msg)
+        if self._publisher is not None:
+            try:
+                self._publisher(
+                    json.dumps(
+                        {
+                            "kind": "BROADCAST",
+                            "origin": self.instance_id,
+                            "tenant_id": tenant_id,
+                            "payload": safe_msg,
+                        }
+                    )
+                )
+            except Exception:
+                self.telemetry_dropped += 1
+
+    async def handle_remote_envelope(self, raw_json: str) -> bool:
+        """Process a Pub/Sub envelope emitted by another API instance."""
+        try:
+            env = json.loads(raw_json)
+        except Exception:
+            return False
+        if env.get("origin") == self.instance_id:
+            return False
+        kind = env.get("kind")
+        if kind == "BROADCAST":
+            tenant_id = env.get("tenant_id")
+            payload = env.get("payload")
+            if isinstance(tenant_id, str) and isinstance(payload, dict):
+                await self._broadcast_local(tenant_id, self.minimise_payload(payload))
+                return True
+        elif kind == "REVOKE_SESSION":
+            session_id = env.get("session_id")
+            if isinstance(session_id, str):
+                await self._revoke_local(session_id)
+                return True
+        return False
 
     def count_for_tenant(self, tenant_id: str) -> int:
         return len(self._connections.get(tenant_id, []))

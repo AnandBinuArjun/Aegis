@@ -76,3 +76,65 @@ def test_live_redis_multi_instance_tickets_and_rate_limiter():
 
     client_a.close()
     client_b.close()
+
+
+@pytest.mark.asyncio
+async def test_live_redis_pubsub_cross_instance_broadcast_and_revocation():
+    import redis
+
+    from app.core.redis_client import WS_PUBSUB_CHANNEL
+    from app.incidents.ws_security import SecureCommandWebSocketHub
+
+    client_pub = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+    client_sub = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+    pubsub = client_sub.pubsub()
+    pubsub.subscribe(WS_PUBSUB_CHANNEL)
+    # Drain initial subscribe confirmation
+    pubsub.get_message(timeout=1.0)
+
+    received_b: list[dict] = []
+    closed_b: list[int] = []
+
+    class FakeWS:
+        async def send_json(self, msg):
+            received_b.append(msg)
+
+        async def close(self, code=1000, reason=""):
+            closed_b.append(code)
+
+    hub_a = SecureCommandWebSocketHub(instance_id="instance-a")
+    hub_b = SecureCommandWebSocketHub(instance_id="instance-b")
+    hub_a.set_publisher(lambda raw: client_pub.publish(WS_PUBSUB_CHANNEL, raw))
+    hub_b.register(FakeWS(), "tenant-x", "op-b", "sess-shared")
+
+    try:
+        # 1. SOS broadcast on Instance A reaches operator on Instance B (minimised!)
+        await hub_a.broadcast(
+            "tenant-x",
+            {
+                "type": "INCIDENT_RECEIVED",
+                "incident_id": "inc-pubsub-1",
+                "severity": "P0",
+                "latitude": 51.5074,
+                "email": "private@synthetic.example.org",
+            },
+        )
+        msg = pubsub.get_message(timeout=2.0)
+        assert msg is not None and msg["type"] == "message"
+        assert await hub_b.handle_remote_envelope(msg["data"]) is True
+        assert len(received_b) == 1
+        assert received_b[0]["incident_id"] == "inc-pubsub-1"
+        assert "latitude" not in received_b[0]
+        assert "email" not in received_b[0]
+
+        # 2. Session revocation on Instance A closes socket on Instance B
+        await hub_a.revoke_session("sess-shared")
+        rev_msg = pubsub.get_message(timeout=2.0)
+        assert rev_msg is not None and rev_msg["type"] == "message"
+        assert await hub_b.handle_remote_envelope(rev_msg["data"]) is True
+        assert closed_b == [1008]
+        assert hub_b.count_for_tenant("tenant-x") == 0
+    finally:
+        pubsub.close()
+        client_pub.close()
+        client_sub.close()
