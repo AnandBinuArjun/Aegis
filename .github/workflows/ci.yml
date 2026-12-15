@@ -133,12 +133,30 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install ".[dev]"
+      - name: Run Alembic migrations once before launching replicas
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://aegis:ci_only_test_password@127.0.0.1:5432/aegis_two_proc
+        run: alembic upgrade head
+      - name: Seed synthetic test fixtures once before launching replicas
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://aegis:ci_only_test_password@127.0.0.1:5432/aegis_two_proc
+          ENVIRONMENT: staging
+        run: python -m app.seed
       - name: Run real two-process FastAPI + Redis Pub/Sub + PostgreSQL test
         working-directory: backend
         env:
           TWO_PROCESS_DB_URL: postgresql+asyncpg://aegis:ci_only_test_password@127.0.0.1:5432/aegis_two_proc
           TWO_PROCESS_REDIS_URL: redis://127.0.0.1:6379/0
         run: pytest -v tests/test_two_process_redis_ws.py
+      - name: Upload subprocess logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: two-process-uvicorn-logs
+          path: /tmp/aegis_instance_*.log
+          if-no-files-found: ignore
 
   playwright-browser-e2e:
     runs-on: ubuntu-latest

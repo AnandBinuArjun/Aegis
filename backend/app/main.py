@@ -47,14 +47,15 @@ async def lifespan(_app: FastAPI):
     settings = get_settings()
     configure_logging("DEBUG" if settings.debug else "INFO")
     engine = get_engine()
-    if settings.environment in ("local", "test") or settings.auto_create_schema:
+    is_sqlite = settings.database_url.startswith("sqlite")
+    if (is_sqlite and settings.environment in ("local", "test")) or settings.auto_create_schema:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
     factory = get_session_factory(engine)
     async with factory() as session:
-        if settings.environment in ("local", "test"):
+        if is_sqlite and settings.environment in ("local", "test"):
             await seed_default_playbooks(session)
-        if settings.environment == "local":
+        if is_sqlite and settings.environment == "local":
             await seed_synthetic_data(session)
         await session.commit()
     configure_redis_backends()
