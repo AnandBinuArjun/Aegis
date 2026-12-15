@@ -296,29 +296,31 @@ async def get_current_principal(
 
     # Enforce active session check via DB attached to app state or query dependency
     from sqlalchemy import select
-    from app.core.database import get_session_factory
+    from app.core.database import get_session_factory, set_tenant_context
     from app.models import AuthSession, User
 
     factory = get_session_factory()
     async with factory() as session:
-        auth_sess = (
-            await session.execute(
-                select(AuthSession).where(AuthSession.id == payload["sid"])
-            )
-        ).scalar_one_or_none()
-        if auth_sess is None or auth_sess.revoked_at is not None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Session has been revoked",
-            )
-        user = (
-            await session.execute(select(User).where(User.id == payload["sub"]))
-        ).scalar_one_or_none()
-        if user is None or user.status != "ACTIVE":
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Account is inactive",
-            )
+        async with session.begin():
+            await set_tenant_context(session, payload["tid"])
+            auth_sess = (
+                await session.execute(
+                    select(AuthSession).where(AuthSession.id == payload["sid"])
+                )
+            ).scalar_one_or_none()
+            if auth_sess is None or auth_sess.revoked_at is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Session has been revoked",
+                )
+            user = (
+                await session.execute(select(User).where(User.id == payload["sub"]))
+            ).scalar_one_or_none()
+            if user is None or user.status != "ACTIVE":
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Account is inactive",
+                )
 
     principal = Principal(
         user_id=payload["sub"],

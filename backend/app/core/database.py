@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -92,10 +93,30 @@ async def reset_tenant_context(session: AsyncSession) -> None:
         await session.execute(text("RESET app.current_tenant_id"))
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
+async def get_db(request: Request) -> AsyncGenerator[AsyncSession, None]:
+    """Yield an async DB session with transaction-scoped RLS context when authenticated.
+
+    Extracts verified JWT `tid` claim (never trusts arbitrary client headers/body) and
+    applies `set_config('app.current_tenant_id', ..., true)` before protected queries run.
+    """
     factory = get_session_factory()
     async with factory() as session:
         try:
+            # Avoid circular import with security.py
+            from app.core.security import decode_access_token
+
+            auth_header = request.headers.get("authorization") or ""
+            if auth_header.lower().startswith("bearer "):
+                raw_token = auth_header[7:].strip()
+                if raw_token:
+                    try:
+                        payload = decode_access_token(raw_token)
+                        tid = payload.get("tid")
+                        if isinstance(tid, str) and tid:
+                            await set_tenant_context(session, tid)
+                    except HTTPException:
+                        # Auth dependency will reject invalid/expired tokens with 401
+                        pass
             yield session
         finally:
             try:

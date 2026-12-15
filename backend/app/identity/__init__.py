@@ -6,11 +6,11 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import record_audit
-from app.core.database import get_db
+from app.core.database import get_db, set_tenant_context
 from app.core.security import (
     OPERATOR_ROLES,
     Principal,
@@ -139,23 +139,45 @@ async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depe
             detail="Account is inactive",
         )
 
-    stmt = (
-        select(OrganisationMembership, Organisation)
-        .join(Organisation, Organisation.id == OrganisationMembership.tenant_id)
-        .where(
-            OrganisationMembership.user_id == user.id,
-            OrganisationMembership.status == "ACTIVE",
+    is_postgres = db.get_bind().dialect.name == "postgresql"
+    if is_postgres:
+        row = (
+            await db.execute(
+                text(
+                    "SELECT tenant_id, role, org_name, org_slug "
+                    "FROM aegis_lookup_login_membership(:uid, :slug)"
+                ),
+                {"uid": user.id, "slug": payload.organisation_slug},
+            )
+        ).first()
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No active organisation membership found",
+            )
+        org_id, member_role, org_name, org_slug = row
+        await set_tenant_context(db, org_id)
+        org = (await db.execute(select(Organisation).where(Organisation.id == org_id))).scalar_one()
+        membership_role = member_role
+    else:
+        stmt = (
+            select(OrganisationMembership, Organisation)
+            .join(Organisation, Organisation.id == OrganisationMembership.tenant_id)
+            .where(
+                OrganisationMembership.user_id == user.id,
+                OrganisationMembership.status == "ACTIVE",
+            )
         )
-    )
-    if payload.organisation_slug:
-        stmt = stmt.where(Organisation.slug == payload.organisation_slug)
-    row = (await db.execute(stmt)).first()
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="No active organisation membership found",
-        )
-    membership, org = row
+        if payload.organisation_slug:
+            stmt = stmt.where(Organisation.slug == payload.organisation_slug)
+        row = (await db.execute(stmt)).first()
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No active organisation membership found",
+            )
+        membership, org = row
+        membership_role = membership.role
 
     mfa_verified = False
     if user.mfa_enabled:
@@ -181,7 +203,7 @@ async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depe
     access_token, access_exp = create_access_token(
         subject=user.id,
         tenant_id=org.id,
-        role=membership.role,
+        role=membership_role,
         session_id=auth_sess.id,
         mfa_verified=mfa_verified,
     )
@@ -190,7 +212,7 @@ async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depe
         db,
         tenant_id=org.id,
         actor_id=user.id,
-        actor_role=membership.role,
+        actor_role=membership_role,
         action="USER_LOGIN",
         resource_type="SESSION",
         resource_id=auth_sess.id,
@@ -210,7 +232,7 @@ async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depe
             "tenant_id": org.id,
             "organisation_name": org.name,
             "organisation_slug": org.slug,
-            "role": membership.role,
+            "role": membership_role,
             "mfa_enabled": user.mfa_enabled,
         },
     }
@@ -219,6 +241,14 @@ async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depe
 @router.post("/refresh")
 async def refresh_tokens(payload: RefreshRequest, db: AsyncSession = Depends(get_db)):
     token_hash = hash_opaque_token(payload.refresh_token)
+    if db.get_bind().dialect.name == "postgresql":
+        tid = (
+            await db.execute(
+                text("SELECT aegis_lookup_session_tenant(:h)"), {"h": token_hash}
+            )
+        ).scalar_one_or_none()
+        if tid:
+            await set_tenant_context(db, tid)
     auth_sess = (
         await db.execute(
             select(AuthSession).where(AuthSession.refresh_token_hash == token_hash)

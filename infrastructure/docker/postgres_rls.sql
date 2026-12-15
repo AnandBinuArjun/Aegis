@@ -57,3 +57,44 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+
+-- Narrowly scoped SECURITY DEFINER identity-bootstrap functions (Phase 20 P0).
+-- Allows restricted `aegis_app` to authenticate /login and /refresh WITHOUT BYPASSRLS
+-- or table-wide read access to `organisation_memberships` / `auth_sessions`.
+CREATE OR REPLACE FUNCTION aegis_lookup_login_membership(p_user_id text, p_org_slug text DEFAULT NULL)
+RETURNS TABLE (
+    tenant_id text,
+    role text,
+    org_name text,
+    org_slug text
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT m.tenant_id, m.role, o.name AS org_name, o.slug AS org_slug
+    FROM organisation_memberships m
+    JOIN organisations o ON o.id = m.tenant_id
+    WHERE m.user_id = p_user_id
+      AND m.status = 'ACTIVE'
+      AND (p_org_slug IS NULL OR o.slug = p_org_slug)
+    LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION aegis_lookup_session_tenant(p_refresh_hash text)
+RETURNS text
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT tenant_id
+    FROM auth_sessions
+    WHERE refresh_token_hash = p_refresh_hash
+       OR previous_refresh_hash = p_refresh_hash
+    LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION aegis_lookup_login_membership(text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION aegis_lookup_session_tenant(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION aegis_lookup_login_membership(text, text) TO aegis_app;
+GRANT EXECUTE ON FUNCTION aegis_lookup_session_tenant(text) TO aegis_app;

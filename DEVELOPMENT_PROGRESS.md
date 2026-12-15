@@ -1,7 +1,7 @@
 # Development Progress Log
 
 **Last updated:** 2026-12-15  
-**Current milestone:** Phase 19 implemented (real async `redis.asyncio` Pub/Sub subscriber in lifespan, `/ready` subscriber health, real two-process FastAPI test + 7th CI job `two-process-ws-integration`). Marked `INCOMPLETE` locally pending CI run.
+**Current milestone:** Phase 20 implemented (automatic transaction-scoped RLS context in `get_db`/`security.py`, `SECURITY DEFINER` identity lookups, `since_iso` resync cursor, 8th CI job `restricted-role-api-e2e`; 16/16 local regression passed, Bandit 0 High/Med). Marked `INCOMPLETE` locally pending CI confirmation and mobile native/pilot gates.
 
 ## Status Legend
 `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `BLOCKED` | `REQUIRES_HUMAN_APPROVAL` | `DEFERRED`

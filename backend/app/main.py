@@ -125,24 +125,14 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/ready", tags=["System"])
-    async def ready(db: AsyncSession = Depends(get_db)):
+    async def ready():
         try:
-            await db.execute(text("SELECT 1"))
-            pending_outbox = (
-                await db.execute(
-                    select(func.count(OutboxEvent.id)).where(OutboxEvent.status == "PENDING")
-                )
-            ).scalar_one()
-            dead_letter = (
-                await db.execute(
-                    select(func.count(OutboxEvent.id)).where(OutboxEvent.status == "DEAD_LETTER")
-                )
-            ).scalar_one()
+            factory = get_session_factory()
+            async with factory() as db:
+                await db.execute(text("SELECT 1"))
             return {
                 "status": "ready",
                 "database": "connected",
-                "outbox_pending": pending_outbox,
-                "outbox_dead_letter": dead_letter,
                 "ai_features_enabled": settings.ai_features_enabled,
                 **get_redis_health(),
             }

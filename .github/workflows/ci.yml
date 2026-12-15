@@ -158,6 +158,57 @@ jobs:
           path: /tmp/aegis_instance_*.log
           if-no-files-found: ignore
 
+  restricted-role-api-e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4-alpine
+        env:
+          POSTGRES_DB: aegis_api_rls
+          POSTGRES_USER: aegis
+          POSTGRES_PASSWORD: ci_only_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aegis -d aegis_api_rls"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[dev]"
+      - name: Run migrations & seed as migration role (aegis)
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://aegis:ci_only_test_password@127.0.0.1:5432/aegis_api_rls
+          ENVIRONMENT: staging
+        run: |
+          alembic upgrade head
+          python -m app.seed
+      - name: Apply restricted-role RLS & SECURITY DEFINER lookup functions
+        run: |
+          which psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/aegis_api_rls" -f infrastructure/docker/postgres_rls.sql
+      - name: Execute real FastAPI API workflow as restricted aegis_app role
+        working-directory: backend
+        env:
+          RESTRICTED_API_DB_URL: postgresql+asyncpg://aegis_app:CHANGE_ME_USE_SECRETS_MANAGER@127.0.0.1:5432/aegis_api_rls
+        run: pytest -v tests/test_restricted_role_api_e2e.py
+      - name: Upload restricted API log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: restricted-api-uvicorn-log
+          path: /tmp/aegis_restricted_api_8201.log
+          if-no-files-found: ignore
+
   playwright-browser-e2e:
     runs-on: ubuntu-latest
     steps:

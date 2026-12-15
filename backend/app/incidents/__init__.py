@@ -509,6 +509,7 @@ async def get_event_status(
 async def list_incidents(
     severity: str | None = Query(default=None),
     state: str | None = Query(default=None),
+    since_iso: str | None = Query(default=None, description="Resynchronisation cursor: return incidents updated after this UTC ISO timestamp"),
     limit: int = Query(default=50, ge=1, le=200),
     principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
@@ -525,6 +526,15 @@ async def list_incidents(
         stmt = stmt.where(Incident.severity == severity.upper())
     if state:
         stmt = stmt.where(Incident.state == state.upper())
+    if since_iso:
+        try:
+            since_dt = _ensure_aware(datetime.fromisoformat(since_iso.replace("Z", "+00:00")))
+            stmt = stmt.where(Incident.updated_at >= since_dt)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="since_iso must be a valid ISO-8601 timestamp",
+            ) from exc
 
     rows = (await db.execute(stmt.order_by(desc(Incident.opened_at)).limit(limit))).scalars().all()
     return {
