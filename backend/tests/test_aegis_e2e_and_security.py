@@ -165,7 +165,7 @@ async def test_e2e_signed_sos_lifecycle_and_audit_chain(app_client):
     ev_data = ev_resp.json()
     assert ev_data["severity"] == "P0"
     assert ev_data["incident_state"] == "RECEIVED"
-    assert ev_data["delivery_state"] == "SERVER_RECEIVED"
+    assert ev_data["delivery_state"] == "EVENT_PERSISTED"
     assert ev_data["signature_verified"] is True
     assert "does NOT indicate responder dispatch" in ev_data["notice"]
 

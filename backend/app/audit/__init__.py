@@ -1,13 +1,19 @@
-"""Tamper-evident hash-chained audit event logging."""
+"""Tamper-evident hash-chained audit event logging with concurrency serialisation.
+
+- On PostgreSQL: `pg_advisory_xact_lock` serialises per-tenant appends across all workers
+  until transaction commit.
+- On SQLite / single-process: per-tenant `asyncio.Lock` serialises async appends.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -16,6 +22,15 @@ from app.core.security import AUDIT_READ_ROLES, Principal, require_roles
 from app.models import AuditEvent
 
 GENESIS_HASH = "0" * 64
+_tenant_audit_locks: dict[str, asyncio.Lock] = {}
+
+
+def _get_tenant_lock(tenant_id: str) -> asyncio.Lock:
+    lock = _tenant_audit_locks.get(tenant_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _tenant_audit_locks[tenant_id] = lock
+    return lock
 
 
 def _compute_entry_hash(
@@ -45,7 +60,7 @@ def _compute_entry_hash(
     return hashlib.sha256(canonical).hexdigest()
 
 
-async def record_audit(
+async def _record_audit_unlocked(
     session: AsyncSession,
     *,
     tenant_id: str,
@@ -58,6 +73,12 @@ async def record_audit(
     metadata: dict[str, Any] | None = None,
 ) -> AuditEvent:
     safe_meta = {k: redact_value(k, v) for k, v in (metadata or {}).items()}
+    bind = session.get_bind()
+    if bind.dialect.name == "postgresql":
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+            {"lock_key": f"aegis_audit_chain:{tenant_id}"},
+        )
     prev_row = (
         await session.execute(
             select(AuditEvent.entry_hash)
@@ -93,6 +114,62 @@ async def record_audit(
     session.add(event)
     await session.flush()
     return event
+
+
+async def record_audit(
+    session: AsyncSession,
+    *,
+    tenant_id: str,
+    actor_id: str,
+    actor_role: str,
+    action: str,
+    resource_type: str,
+    resource_id: str,
+    outcome: str = "SUCCESS",
+    metadata: dict[str, Any] | None = None,
+) -> AuditEvent:
+    async with _get_tenant_lock(tenant_id):
+        return await _record_audit_unlocked(
+            session,
+            tenant_id=tenant_id,
+            actor_id=actor_id,
+            actor_role=actor_role,
+            action=action,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            outcome=outcome,
+            metadata=metadata,
+        )
+
+
+async def record_audit_atomic(
+    session_factory,
+    *,
+    tenant_id: str,
+    actor_id: str,
+    actor_role: str,
+    action: str,
+    resource_type: str,
+    resource_id: str,
+    outcome: str = "SUCCESS",
+    metadata: dict[str, Any] | None = None,
+) -> AuditEvent:
+    """Append and commit one audit entry under the per-tenant lock (prevents forks on SQLite)."""
+    async with _get_tenant_lock(tenant_id):
+        async with session_factory() as session:
+            ev = await _record_audit_unlocked(
+                session,
+                tenant_id=tenant_id,
+                actor_id=actor_id,
+                actor_role=actor_role,
+                action=action,
+                resource_type=resource_type,
+                resource_id=resource_id,
+                outcome=outcome,
+                metadata=metadata,
+            )
+            await session.commit()
+            return ev
 
 
 router = APIRouter(prefix="/audit", tags=["Audit"])
@@ -143,17 +220,38 @@ async def verify_audit_chain(
 ):
     rows = (
         await db.execute(
-            select(AuditEvent)
-            .where(AuditEvent.tenant_id == principal.tenant_id)
-            .order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
+            select(AuditEvent).where(AuditEvent.tenant_id == principal.tenant_id)
         )
     ).scalars().all()
-    expected_prev = GENESIS_HASH
+    if not rows:
+        return {
+            "tenant_id": principal.tenant_id,
+            "verified": True,
+            "entries_checked": 0,
+            "head_hash": GENESIS_HASH,
+        }
+
+    # Walk cryptographic chain from GENESIS_HASH — independent of clock granularity or UUID order.
+    by_prev: dict[str, list[AuditEvent]] = {}
     for row in rows:
-        if row.prev_hash != expected_prev:
+        by_prev.setdefault(row.prev_hash, []).append(row)
+
+    for prev_h, children in by_prev.items():
+        if len(children) > 1:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Audit chain break detected at event {row.id}",
+                detail=f"Audit chain fork detected after prev_hash {prev_h[:12]}",
+            )
+
+    current_prev = GENESIS_HASH
+    checked = 0
+    visited_ids: set[str] = set()
+    while current_prev in by_prev:
+        row = by_prev[current_prev][0]
+        if row.id in visited_ids:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Audit chain cycle detected at event {row.id}",
             )
         recomputed = _compute_entry_hash(
             row.prev_hash,
@@ -170,10 +268,18 @@ async def verify_audit_chain(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Audit entry hash mismatch at event {row.id}",
             )
-        expected_prev = row.entry_hash
+        visited_ids.add(row.id)
+        current_prev = row.entry_hash
+        checked += 1
+
+    if checked != len(rows):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Audit chain disconnected: checked {checked} of {len(rows)} entries",
+        )
     return {
         "tenant_id": principal.tenant_id,
         "verified": True,
-        "entries_checked": len(rows),
-        "head_hash": expected_prev,
+        "entries_checked": checked,
+        "head_hash": current_prev,
     }

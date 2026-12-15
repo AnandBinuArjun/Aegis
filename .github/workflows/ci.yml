@@ -40,10 +40,15 @@ jobs:
         run: bandit -r app workers -ll -q
 
       - name: Dependency audit (pip-audit)
-        run: pip-audit || true
+        run: |
+          if ! command -v pip-audit >/dev/null 2>&1; then
+            echo "pip-audit scanner unavailable"
+            exit 1
+          fi
+          pip-audit --progress-spinner off
 
       - name: Generate CycloneDX SBOM
-        run: python -m cyclonedx_py environment --output-file sbom.json || true
+        run: python -m cyclonedx_py environment --output-file sbom.json
 
   validate-asep-schema:
     runs-on: ubuntu-latest

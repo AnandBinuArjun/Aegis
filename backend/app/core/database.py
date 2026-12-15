@@ -71,7 +71,12 @@ def get_session_factory(engine: AsyncEngine | None = None) -> async_sessionmaker
 
 
 async def set_tenant_context(session: AsyncSession, tenant_id: str) -> None:
-    """Set PostgreSQL RLS tenant context when running on PostgreSQL."""
+    """Set transaction-scoped PostgreSQL RLS tenant context (`is_local=true`).
+
+    Transaction-local scope prevents tenant leakage across pooled connections.
+    """
+    if not tenant_id:
+        raise ValueError("tenant_id must be non-empty when setting RLS context")
     bind = session.get_bind()
     if bind.dialect.name == "postgresql":
         await session.execute(
@@ -80,12 +85,23 @@ async def set_tenant_context(session: AsyncSession, tenant_id: str) -> None:
         )
 
 
+async def reset_tenant_context(session: AsyncSession) -> None:
+    """Explicitly clear RLS tenant context (defense-in-depth on pooled connections)."""
+    bind = session.get_bind()
+    if bind.dialect.name == "postgresql":
+        await session.execute(text("RESET app.current_tenant_id"))
+
+
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     factory = get_session_factory()
     async with factory() as session:
         try:
             yield session
         finally:
+            try:
+                await reset_tenant_context(session)
+            except Exception:
+                pass
             await session.close()
 
 

@@ -1,4 +1,7 @@
-"""Minimal privacy-preserving notification adapter (simulated locally)."""
+"""Minimal privacy-preserving notification adapter (simulated locally).
+
+Creating a notification row records TRANSPORT_ACCEPTED_SIMULATED — never human acknowledgement.
+"""
 
 from __future__ import annotations
 
@@ -28,13 +31,12 @@ async def send_minimal_notification(
         preview = f"AEGIS incident {incident_id[:8]} ({severity}) — open securely to view."
 
     if settings.notification_provider_mode == "simulated":
-        status_value = "SIMULATED_SENT"
+        status_value = "TRANSPORT_ACCEPTED_SIMULATED"
         is_sim = True
-        provider_ref = f"sim-notif-{uuid.uuid4().hex[:12]}"
+        provider_ref = f"sim-transport-{uuid.uuid4().hex[:12]}"
         err = None
     else:
-        # Live notification provider requires approved contract and credentials.
-        status_value = "UNCONFIRMED"
+        status_value = "DELIVERY_UNKNOWN"
         is_sim = False
         provider_ref = None
         err = "Live notification provider not configured; operator fallback required."

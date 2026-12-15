@@ -37,6 +37,7 @@ from app.core.security import (
 )
 from app.incidents.state_machine import DeliveryState, IncidentState, can_transition
 from app.models import (
+    DeliveryReceipt,
     Device,
     GuardianRelationship,
     Incident,
@@ -183,6 +184,7 @@ async def submit_safety_event(
         key=f"emergency:{principal.tenant_id}:{principal.user_id}",
         limit=settings.rate_limit_emergency_per_minute,
         window_seconds=60,
+        is_emergency=True,
     )
 
     idem_key = idempotency_key_header or payload.idempotency_key
@@ -322,7 +324,7 @@ async def submit_safety_event(
         incident_type=canonical_type,
         severity=severity,
         state=IncidentState.RECEIVED.value,
-        delivery_state=DeliveryState.SERVER_RECEIVED.value,
+        delivery_state=DeliveryState.EVENT_PERSISTED.value,
         communication_preference=payload.communication_preference,
         is_simulated=settings.simulation_mode,
         stale_device_clock=stale_clock,
@@ -392,6 +394,18 @@ async def submit_safety_event(
             action="EVENT_RECEIVED",
             reason=f"ASEP event {canonical_type} durably persisted",
             incident_version=incident.version,
+        )
+    )
+
+    db.add(
+        DeliveryReceipt(
+            tenant_id=principal.tenant_id,
+            incident_id=incident.id,
+            stage=DeliveryState.EVENT_PERSISTED.value,
+            channel="API_INGESTION",
+            provider_ref=safety_event.id,
+            is_simulated=settings.simulation_mode,
+            detail="Event durably committed to database. NOT responder dispatch.",
         )
     )
 
@@ -637,6 +651,13 @@ async def get_incident_detail(
             .order_by(desc(Notification.created_at))
         )
     ).scalars().all()
+    receipts = (
+        await db.execute(
+            select(DeliveryReceipt)
+            .where(DeliveryReceipt.incident_id == incident.id)
+            .order_by(DeliveryReceipt.recorded_at.asc())
+        )
+    ).scalars().all()
 
     return {
         "id": incident.id,
@@ -688,6 +709,18 @@ async def get_incident_detail(
                 "error_detail": n.error_detail,
             }
             for n in notifications
+        ],
+        "delivery_receipts": [
+            {
+                "id": r.id,
+                "stage": r.stage,
+                "channel": r.channel,
+                "provider_ref": r.provider_ref,
+                "is_simulated": r.is_simulated,
+                "detail": r.detail,
+                "recorded_at": r.recorded_at.isoformat(),
+            }
+            for r in receipts
         ],
         "timeline": [
             {
@@ -753,6 +786,17 @@ async def acknowledge_incident(
             action="OPERATOR_ACKNOWLEDGED",
             reason="Authorised operator acknowledged incident",
             incident_version=incident.version,
+        )
+    )
+    db.add(
+        DeliveryReceipt(
+            tenant_id=incident.tenant_id,
+            incident_id=incident.id,
+            stage=DeliveryState.RESPONDER_ACKNOWLEDGED.value,
+            channel="CONSOLE",
+            provider_ref=principal.user_id,
+            is_simulated=incident.is_simulated,
+            detail="Explicit human operator acknowledgement recorded.",
         )
     )
     await record_audit(

@@ -107,12 +107,17 @@
         <div class="meta-grid" id="detMeta"></div>
         <div class="actions">
           <button id="ackBtn" class="btn-primary" type="button">Acknowledge Incident</button>
+          <button id="escalateBtn" class="btn-critical" type="button">Escalate</button>
           <button id="handoffBtn" class="btn-teal" type="button">Simulated Partner Handoff</button>
           <button id="timeoutBtn" class="btn-ghost" type="button">Simulate Partner Timeout</button>
           <button id="resolveBtn" class="btn-ghost" type="button">Mark Resolved</button>
+          <button id="outboxBtn" class="btn-ghost" type="button">Process Outbox</button>
+          <button id="reconcileBtn" class="btn-ghost" type="button">Check Stuck P0/P1</button>
         </div>
         <p id="actionMsg" class="subtitle" aria-live="polite" style="margin-top:8px;"></p>
-        <h3 style="font-size:0.95rem; margin:16px 0 8px;">Audited Timeline</h3>
+        <h3 style="font-size:0.95rem; margin:16px 0 8px;">Delivery Receipt Timeline (8-Stage Model)</h3>
+        <div id="detReceipts"></div>
+        <h3 style="font-size:0.95rem; margin:16px 0 8px;">Audited Incident Lifecycle Timeline</h3>
         <div id="detTimeline"></div>
       </div>
     </section>
@@ -223,6 +228,11 @@
         ["Version", "v" + d.version],
         ["Environment", d.is_simulated ? "SIMULATED SANDBOX" : "LIVE"],
       ].map(([k, v]) => `<div class="meta-box"><div class="meta-label">${k}</div><div class="meta-val">${v}</div></div>`).join("");
+      $("detReceipts").innerHTML = (d.delivery_receipts || []).length
+        ? d.delivery_receipts.map((r) =>
+          `<div class="timeline-row" style="border-left-color:var(--teal);"><strong>${r.stage}</strong> · ${r.channel}${r.is_simulated ? " [SIMULATED]" : ""}<div class="subtitle">${r.recorded_at} — ${r.detail}</div></div>`
+        ).join("")
+        : `<p class="subtitle">No delivery receipts recorded.</p>`;
       $("detTimeline").innerHTML = d.timeline.map((t) =>
         `<div class="timeline-row"><strong>${t.action}</strong> (${t.from_state || "START"} → ${t.to_state}) · ${t.actor_role} · v${t.version}<div class="subtitle">${t.reason}</div></div>`
       ).join("");
@@ -254,6 +264,34 @@
         const res = await api(`/api/v1/incidents/${selected.id}/handoff`, { method: "POST", body: JSON.stringify({ simulate_timeout: true }) });
         $("actionMsg").textContent = `Delivery state: ${res.delivery_state} — follow operator fallback SOP.`;
         await openIncident(selected.id);
+      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+    });
+
+    $("escalateBtn").addEventListener("click", async () => {
+      if (!selected) return;
+      try {
+        await api(`/api/v1/incidents/${selected.id}/actions`, {
+          method: "POST",
+          body: JSON.stringify({ to_state: "ESCALATED", action: "OPERATOR_ESCALATED", reason: "Escalated for supervisor review", expected_version: selected.version }),
+        });
+        $("actionMsg").textContent = "Incident escalated.";
+        await openIncident(selected.id);
+      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+    });
+
+    $("outboxBtn").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/v1/system/outbox/process", { method: "POST" });
+        $("actionMsg").textContent = `Outbox processed: ${res.processed} published, ${res.retried} retried, ${res.dead_lettered} DLQ.`;
+        if (selected) await openIncident(selected.id);
+        else await loadQueue();
+      } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
+    });
+
+    $("reconcileBtn").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/v1/system/reconcile-stuck?stale_after_seconds=0", { method: "POST" });
+        $("actionMsg").textContent = `Reconciliation check: ${res.stuck_count} unacknowledged P0/P1 incident(s) in intermediate delivery state.`;
       } catch (e) { $("actionMsg").textContent = "Error: " + e.message; }
     });
 

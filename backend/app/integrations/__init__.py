@@ -15,7 +15,7 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import verify_hmac_sha256
 from app.incidents.state_machine import DeliveryState
-from app.models import Incident, Notification
+from app.models import DeliveryReceipt, Incident, Notification
 
 
 async def dispatch_to_monitoring_partner(
@@ -43,11 +43,23 @@ async def dispatch_to_monitoring_partner(
             channel="PARTNER",
             privacy_level="MINIMAL",
             message_preview=f"[SIMULATED TIMEOUT] Handoff unconfirmed for incident {incident.id[:8]}.",
-            status="UNCONFIRMED",
+            status="DELIVERY_UNKNOWN",
             is_simulated=True,
             error_detail="Partner acknowledgement timed out; operator must follow fallback SOP.",
         )
         session.add(notif)
+        await session.flush()
+        session.add(
+            DeliveryReceipt(
+                tenant_id=incident.tenant_id,
+                incident_id=incident.id,
+                notification_id=notif.id,
+                stage=DeliveryState.DELIVERY_UNKNOWN.value,
+                channel="PARTNER",
+                is_simulated=True,
+                detail="Partner handoff timed out; delivery outcome unknown.",
+            )
+        )
         await session.flush()
         return {
             "partner_mode": "SIMULATED",
@@ -57,26 +69,41 @@ async def dispatch_to_monitoring_partner(
         }
 
     partner_ref = f"sim-partner-{uuid.uuid4().hex[:10]}"
-    incident.delivery_state = DeliveryState.RESPONDER_NOTIFIED.value
+    if incident.delivery_state != DeliveryState.RESPONDER_ACKNOWLEDGED.value:
+        incident.delivery_state = DeliveryState.TRANSPORT_ACCEPTED.value
     notif = Notification(
         tenant_id=incident.tenant_id,
         incident_id=incident.id,
         recipient_ref="SIMULATED_MONITORING_PARTNER",
         channel="PARTNER",
         privacy_level="MINIMAL",
-        message_preview=f"[SIMULATED] Incident {incident.id[:8]} ({incident.severity}) queued with partner sandbox.",
-        status="SIMULATED_SENT",
+        message_preview=f"[SIMULATED] Incident {incident.id[:8]} ({incident.severity}) transport accepted by sandbox.",
+        status="TRANSPORT_ACCEPTED_SIMULATED",
         is_simulated=True,
         provider_ref=partner_ref,
     )
     session.add(notif)
     await session.flush()
+    session.add(
+        DeliveryReceipt(
+            tenant_id=incident.tenant_id,
+            incident_id=incident.id,
+            notification_id=notif.id,
+            stage=DeliveryState.TRANSPORT_ACCEPTED.value,
+            channel="PARTNER",
+            provider_ref=partner_ref,
+            is_simulated=True,
+            detail="Partner sandbox accepted transport request (NOT human acknowledgement).",
+        )
+    )
+    await session.flush()
     return {
         "partner_mode": "SIMULATED",
-        "confirmed": True,
+        "confirmed": False,
+        "transport_accepted": True,
         "partner_reference": partner_ref,
         "delivery_state": incident.delivery_state,
-        "disclaimer": "SIMULATED ONLY — no real emergency service or control room contacted.",
+        "disclaimer": "SIMULATED TRANSPORT ONLY — not human acknowledgement or live dispatch.",
     }
 
 
@@ -87,7 +114,9 @@ class PartnerCallbackPayload(BaseModel):
     incident_id: str
     tenant_id: str
     partner_reference: str
-    status: str = Field(pattern="^(ACKNOWLEDGED|DISPATCHED_SIMULATED|FAILED|UNCONFIRMED)$")
+    status: str = Field(
+        pattern="^(DELIVERY_CONFIRMED|ACKNOWLEDGED|DISPATCHED_SIMULATED|FAILED|UNCONFIRMED)$"
+    )
     note: str = Field(default="", max_length=500)
 
 
@@ -138,10 +167,31 @@ async def partner_callback(
 
     if payload.status == "ACKNOWLEDGED":
         incident.delivery_state = DeliveryState.RESPONDER_ACKNOWLEDGED.value
+        receipt_stage = DeliveryState.RESPONDER_ACKNOWLEDGED.value
+    elif payload.status == "DELIVERY_CONFIRMED":
+        if incident.delivery_state != DeliveryState.RESPONDER_ACKNOWLEDGED.value:
+            incident.delivery_state = DeliveryState.DELIVERY_CONFIRMED.value
+        receipt_stage = DeliveryState.DELIVERY_CONFIRMED.value
     elif payload.status == "FAILED":
         incident.delivery_state = DeliveryState.DELIVERY_FAILED.value
+        receipt_stage = DeliveryState.DELIVERY_FAILED.value
     elif payload.status == "UNCONFIRMED":
         incident.delivery_state = DeliveryState.DELIVERY_UNKNOWN.value
+        receipt_stage = DeliveryState.DELIVERY_UNKNOWN.value
+    else:
+        receipt_stage = incident.delivery_state
+
+    db.add(
+        DeliveryReceipt(
+            tenant_id=incident.tenant_id,
+            incident_id=incident.id,
+            stage=receipt_stage,
+            channel="PARTNER_CALLBACK",
+            provider_ref=payload.partner_reference,
+            is_simulated=settings.simulation_mode,
+            detail=payload.note or f"Verified HMAC partner callback: {payload.status}",
+        )
+    )
 
     await record_audit(
         db,

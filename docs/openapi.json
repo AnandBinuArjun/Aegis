@@ -92,6 +92,97 @@
         ]
       }
     },
+    "/api/v1/system/reconcile-stuck": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Reconcile Stuck Incidents",
+        "operationId": "reconcile_stuck_incidents_api_v1_system_reconcile_stuck_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "stale_after_seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 120,
+              "title": "Stale After Seconds"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/outbox/{outbox_id}/requeue": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Requeue Dead Letter",
+        "operationId": "requeue_dead_letter_api_v1_system_outbox__outbox_id__requeue_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "outbox_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Outbox Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "tags": [
@@ -3116,7 +3207,7 @@
           },
           "status": {
             "type": "string",
-            "pattern": "^(ACKNOWLEDGED|DISPATCHED_SIMULATED|FAILED|UNCONFIRMED)$",
+            "pattern": "^(DELIVERY_CONFIRMED|ACKNOWLEDGED|DISPATCHED_SIMULATED|FAILED|UNCONFIRMED)$",
             "title": "Status"
           },
           "note": {

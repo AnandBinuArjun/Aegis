@@ -29,14 +29,18 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./aegis_human_dev.db"
     redis_url: str = "redis://localhost:6379/0"
 
-    # Cryptography & Tokens
-    jwt_secret_key: str = secrets.token_urlsafe(48)
+    # Cryptography & Tokens (ephemeral defaults allowed ONLY in local/test)
+    jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
-    evidence_master_key_b64: str = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
-    webhook_signing_secret: str = secrets.token_urlsafe(32)
-    partner_callback_secret: str = secrets.token_urlsafe(32)
+    evidence_master_key_b64: str = ""
+    webhook_signing_secret: str = ""
+    partner_callback_secret: str = ""
+    secret_manager_backend: Literal["env", "aws_secrets_manager"] = "env"
+
+    # Database schema policy (NEVER auto-create schema in pilot/production)
+    auto_create_schema: bool = False
 
     # Mandatory Safety Guards — default OFF in dev/test/staging
     live_emergency_integrations_enabled: bool = False
@@ -75,8 +79,8 @@ class Settings(BaseSettings):
     @field_validator("evidence_master_key_b64")
     @classmethod
     def validate_master_key(cls, value: str) -> str:
-        if value.startswith("CHANGE_ME"):
-            return base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+        if not value or value.startswith("CHANGE_ME"):
+            return value
         try:
             raw = base64.b64decode(value)
         except Exception as exc:
@@ -87,6 +91,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def enforce_safety_guards(self) -> Settings:
+        is_restricted_env = self.environment in ("pilot", "production")
+
         if self.live_emergency_integrations_enabled:
             if self.environment in ("local", "test", "staging"):
                 raise ValueError(
@@ -98,9 +104,45 @@ class Settings(BaseSettings):
                     "SAFETY GUARD: LIVE_EMERGENCY_APPROVAL_TOKEN is required to enable "
                     "live emergency integrations."
                 )
-        if self.environment in ("pilot", "production"):
-            if self.jwt_secret_key.startswith("CHANGE_ME") or len(self.jwt_secret_key) < 32:
-                raise ValueError("Strong JWT_SECRET_KEY (>=32 chars) required in pilot/production.")
+
+        if is_restricted_env:
+            # Fail closed on missing, placeholder, short, or reused secrets.
+            required = {
+                "JWT_SECRET_KEY": self.jwt_secret_key,
+                "EVIDENCE_MASTER_KEY_B64": self.evidence_master_key_b64,
+                "WEBHOOK_SIGNING_SECRET": self.webhook_signing_secret,
+                "PARTNER_CALLBACK_SECRET": self.partner_callback_secret,
+            }
+            for name, val in required.items():
+                if not val or val.startswith("CHANGE_ME"):
+                    raise ValueError(
+                        f"SECRET GUARD: {name} must be explicitly configured (persistent, non-placeholder) "
+                        f"in environment='{self.environment}'."
+                    )
+            for name in ("JWT_SECRET_KEY", "WEBHOOK_SIGNING_SECRET", "PARTNER_CALLBACK_SECRET"):
+                if len(required[name]) < 32:
+                    raise ValueError(
+                        f"SECRET GUARD: {name} must be at least 32 characters in environment='{self.environment}'."
+                    )
+            if len(set(required.values())) != len(required):
+                raise ValueError(
+                    "SECRET GUARD: Signing and encryption secrets must be distinct (key separation)."
+                )
+            if self.auto_create_schema:
+                raise ValueError(
+                    "SCHEMA GUARD: AUTO_CREATE_SCHEMA must be false in pilot/production. "
+                    "Use explicit Alembic migrations."
+                )
+        else:
+            # Convenient ephemeral dev/test defaults (never silently regenerates in pilot/prod).
+            if not self.jwt_secret_key or self.jwt_secret_key.startswith("CHANGE_ME"):
+                self.jwt_secret_key = secrets.token_urlsafe(48)
+            if not self.evidence_master_key_b64 or self.evidence_master_key_b64.startswith("CHANGE_ME"):
+                self.evidence_master_key_b64 = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+            if not self.webhook_signing_secret or self.webhook_signing_secret.startswith("CHANGE_ME"):
+                self.webhook_signing_secret = secrets.token_urlsafe(32)
+            if not self.partner_callback_secret or self.partner_callback_secret.startswith("CHANGE_ME"):
+                self.partner_callback_secret = secrets.token_urlsafe(32)
         return self
 
     @property

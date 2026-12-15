@@ -30,7 +30,7 @@ from app.orchestration import seed_default_playbooks
 from app.organisations import router as organisations_router
 from app.safety_sessions import router as safety_sessions_router
 from app.seed import seed_synthetic_data
-from workers.outbox_worker import process_pending_outbox
+from workers.outbox_worker import find_stuck_incidents, process_pending_outbox
 
 logger = get_logger("main")
 
@@ -40,11 +40,13 @@ async def lifespan(_app: FastAPI):
     settings = get_settings()
     configure_logging("DEBUG" if settings.debug else "INFO")
     engine = get_engine()
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    if settings.environment in ("local", "test") or settings.auto_create_schema:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
     factory = get_session_factory(engine)
     async with factory() as session:
-        await seed_default_playbooks(session)
+        if settings.environment in ("local", "test"):
+            await seed_default_playbooks(session)
         if settings.environment == "local":
             await seed_synthetic_data(session)
         await session.commit()
@@ -178,6 +180,61 @@ def create_app() -> FastAPI:
         db: AsyncSession = Depends(get_db),
     ):
         return await process_pending_outbox(db)
+
+    @app.post(f"{settings.api_prefix}/system/reconcile-stuck", tags=["System"])
+    async def reconcile_stuck_incidents(
+        stale_after_seconds: int = 120,
+        principal: Principal = Depends(require_roles(OPERATOR_ROLES)),
+        db: AsyncSession = Depends(get_db),
+    ):
+        stuck = await find_stuck_incidents(
+            db, tenant_id=principal.tenant_id, stale_after_seconds=stale_after_seconds
+        )
+        return {
+            "tenant_id": principal.tenant_id,
+            "stale_after_seconds": stale_after_seconds,
+            "stuck_count": len(stuck),
+            "items": stuck,
+        }
+
+    @app.post(f"{settings.api_prefix}/system/outbox/{{outbox_id}}/requeue", tags=["System"])
+    async def requeue_dead_letter(
+        outbox_id: str,
+        principal: Principal = Depends(require_roles(OPERATOR_ROLES)),
+        db: AsyncSession = Depends(get_db),
+    ):
+        from datetime import datetime, timezone
+        from fastapi import HTTPException
+        from app.audit import record_audit
+
+        item = (
+            await db.execute(
+                select(OutboxEvent).where(
+                    OutboxEvent.id == outbox_id,
+                    OutboxEvent.tenant_id == principal.tenant_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if item is None:
+            raise HTTPException(status_code=404, detail="Outbox event not found")
+        if item.status != "DEAD_LETTER":
+            raise HTTPException(status_code=409, detail=f"Outbox event is '{item.status}', not DEAD_LETTER")
+        item.status = "PENDING"
+        item.attempts = 0
+        item.lease_owner = None
+        item.lease_expires_at = None
+        item.next_attempt_at = datetime.now(timezone.utc)
+        await record_audit(
+            db,
+            tenant_id=principal.tenant_id,
+            actor_id=principal.user_id,
+            actor_role=principal.role.value,
+            action="OUTBOX_DLQ_REQUEUED",
+            resource_type="OUTBOX",
+            resource_id=item.id,
+        )
+        await db.commit()
+        return {"outbox_id": item.id, "status": "PENDING"}
 
     prefix = settings.api_prefix
     app.include_router(identity_router, prefix=prefix)

@@ -268,7 +268,7 @@ class Incident(Base):
     severity: Mapped[str] = mapped_column(String(8), nullable=False)  # P0, P1, P2, P3, P4
     state: Mapped[str] = mapped_column(String(32), default="RECEIVED", nullable=False)
     delivery_state: Mapped[str] = mapped_column(
-        String(32), default="SERVER_RECEIVED", nullable=False
+        String(32), default="EVENT_PERSISTED", nullable=False
     )
     communication_preference: Mapped[str] = mapped_column(
         String(32), default="silent", nullable=False
@@ -385,13 +385,37 @@ class OutboxEvent(Base):
     payload_json: Mapped[dict] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(
         String(32), default="PENDING", nullable=False
-    )  # PENDING, PUBLISHED, DEAD_LETTER
+    )  # PENDING, CLAIMED, PUBLISHED, DEAD_LETTER
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     max_attempts: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    lease_owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class DeliveryReceipt(Base):
+    """Auditable delivery-stage receipt with timestamp and provider reference."""
+
+    __tablename__ = "delivery_receipts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    incident_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    notification_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    stage: Mapped[str] = mapped_column(String(40), nullable=False)
+    channel: Mapped[str] = mapped_column(String(32), default="SYSTEM", nullable=False)
+    provider_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    is_simulated: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    detail: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
 class ResponsePlaybook(Base):
