@@ -52,8 +52,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate JSON schema syntax
-        run: python -c "import json; json.load(open('packages/event-contracts/asep-v1.0.schema.json'))"
+      - name: Validate JSON schema and ASEP conformance
+        run: python scripts/verify_asep_conformance.py
 
   postgres-migrations-and-rls:
     runs-on: ubuntu-latest
@@ -85,7 +85,9 @@ jobs:
           python-version: "3.12"
       - name: Install backend dependencies
         working-directory: backend
-        run: pip install ".[dev]"
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[dev]"
       - name: Verify Alembic upgrade and downgrade
         working-directory: backend
         run: |
@@ -93,7 +95,9 @@ jobs:
           alembic downgrade base
           alembic upgrade head
       - name: Apply PostgreSQL RLS policy script
-        run: psql "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/aegis_human" -f infrastructure/docker/postgres_rls.sql
-      - name: Run full pytest suite against PostgreSQL
+        run: |
+          which psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql "postgresql://aegis:ci_only_test_password@127.0.0.1:5432/aegis_human" -f infrastructure/docker/postgres_rls.sql
+      - name: Run full pytest suite
         working-directory: backend
         run: pytest -v
