@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS Admin &amp; Compliance Console (Sandbox)</title>
+  <style>
+    :root { --bg:#f8fafc; --surface:#fff; --border:#cbd5e1; --text:#0f172a; --muted:#475569; --navy:#0b1426; --blue:#2563eb; --teal:#0d9488; --critical:#b42318; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+    .banner { background:var(--navy); color:#fff; padding:8px 20px; font-size:0.84rem; font-weight:600; }
+    header { background:var(--surface); border-bottom:1px solid var(--border); padding:14px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+    main { max-width:1160px; margin:0 auto; padding:20px; display:grid; gap:18px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:18px; }
+    input, button { font-family:inherit; font-size:0.9rem; padding:8px 12px; border-radius:6px; border:1px solid var(--border); }
+    button { cursor:pointer; font-weight:600; }
+    .btn-primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+    .btn-teal { background:var(--teal); color:#fff; border-color:var(--teal); }
+    .btn-ghost { background:transparent; color:var(--text); }
+    table { width:100%; border-collapse:collapse; font-size:0.82rem; margin-top:10px; }
+    th, td { border-bottom:1px solid var(--border); text-align:left; padding:7px; vertical-align:top; word-break:break-word; }
+    .ok { color:#047857; font-weight:700; }
+    .err { color:var(--critical); font-weight:700; }
+  </style>
+</head>
+<body>
+  <div class="banner">AEGIS COMPLIANCE &amp; ADMIN CONSOLE — SANDBOX · Least privilege enforced: auditors verify chains &amp; retention without private location/evidence access.</div>
+  <header>
+    <div><strong>AEGIS Admin &amp; Compliance</strong> <span style="color:var(--muted); font-size:0.85rem;">Audit Chain, Retention &amp; DSR Governance</span></div>
+    <button id="logoutBtn" class="btn-ghost" type="button" hidden>Sign Out</button>
+  </header>
+  <main>
+    <section class="card" id="loginCard">
+      <h2 style="margin-top:0; font-size:1.1rem;">Compliance Auditor Sign In</h2>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px;">
+        <input id="apiBase" value="http://127.0.0.1:8000" aria-label="API Base URL" />
+        <input id="email" type="email" value="auditor@synthetic.example.org" aria-label="Email" />
+        <input id="password" type="password" value="AegisSandbox!Password2026" aria-label="Password" />
+        <button id="loginBtn" class="btn-primary" type="button">Sign In</button>
+      </div>
+      <p id="loginMsg" style="color:var(--muted); font-size:0.85rem;" aria-live="polite"></p>
+    </section>
+
+    <div id="adminContent" hidden style="display:grid; gap:18px;">
+      <section class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h2 style="margin:0; font-size:1.05rem;">Tamper-Evident Audit Chain</h2>
+          <div style="display:flex; gap:8px;">
+            <button id="verifyBtn" class="btn-teal" type="button">Verify Hash Chain</button>
+            <button id="refreshBtn" class="btn-ghost" type="button">Refresh</button>
+          </div>
+        </div>
+        <p id="chainStatus" style="font-size:0.88rem; margin:8px 0;" aria-live="polite"></p>
+        <table>
+          <thead><tr><th>Time (UTC)</th><th>Action</th><th>Actor Role</th><th>Resource</th><th>Outcome</th><th>Entry Hash (short)</th></tr></thead>
+          <tbody id="auditBody"></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2 style="margin-top:0; font-size:1.05rem;">Evidence Retention Dry-Run &amp; DSR Queue</h2>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <label for="retDays" style="font-size:0.85rem; color:var(--muted);">Retention days:</label>
+          <input id="retDays" type="number" value="90" min="0" max="3650" style="width:100px;" />
+          <button id="dryRunBtn" class="btn-primary" type="button">Run Dry-Run Preview</button>
+        </div>
+        <p id="retMsg" style="font-size:0.86rem; color:var(--muted);" aria-live="polite"></p>
+        <h3 style="font-size:0.95rem; margin-bottom:6px;">Data Subject Requests (UK GDPR)</h3>
+        <table>
+          <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Submitted</th></tr></thead>
+          <tbody id="dsrBody"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    let token = null, base = "http://127.0.0.1:8000";
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, opts = {}) {
+      const r = await fetch(base + path, {
+        ...opts,
+        headers: { "Content-Type":"application/json", ...(token ? { Authorization:"Bearer "+token } : {}), ...(opts.headers||{}) }
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+      return d;
+    }
+
+    async function loadData() {
+      const [audit, dsr] = await Promise.all([
+        api("/api/v1/audit/events?limit=25"),
+        api("/api/v1/compliance/dsr"),
+      ]);
+      $("auditBody").innerHTML = audit.items.map(a => `
+        <tr>
+          <td>${a.created_at.slice(0,19)}Z</td>
+          <td><code>${a.action}</code></td>
+          <td>${a.actor_role}</td>
+          <td>${a.resource_type}:${a.resource_id.slice(0,8)}</td>
+          <td>${a.outcome}</td>
+          <td><code>${a.entry_hash.slice(0,12)}…</code></td>
+        </tr>`).join("");
+      $("dsrBody").innerHTML = dsr.items.length
+        ? dsr.items.map(r => `<tr><td>${r.id.slice(0,8)}</td><td>${r.request_type}</td><td>${r.status}</td><td>${r.created_at.slice(0,10)}</td></tr>`).join("")
+        : `<tr><td colspan="4" style="color:var(--muted);">No DSRs submitted yet.</td></tr>`;
+    }
+
+    $("loginBtn").addEventListener("click", async () => {
+      base = $("apiBase").value.replace(/\/$/, "");
+      try {
+        const d = await api("/api/v1/auth/login", { method:"POST", body:JSON.stringify({ email:$("email").value, password:$("password").value }) });
+        token = d.access_token;
+        $("loginCard").hidden = true;
+        $("adminContent").hidden = false;
+        $("logoutBtn").hidden = false;
+        await loadData();
+      } catch (e) { $("loginMsg").textContent = "Sign-in failed: " + e.message; }
+    });
+
+    $("logoutBtn").addEventListener("click", () => {
+      token = null; $("loginCard").hidden = false; $("adminContent").hidden = true; $("logoutBtn").hidden = true;
+    });
+
+    $("refreshBtn").addEventListener("click", loadData);
+
+    $("verifyBtn").addEventListener("click", async () => {
+      try {
+        const v = await api("/api/v1/audit/verify-chain");
+        $("chainStatus").innerHTML = `<span class="ok">✓ Chain verified</span> — ${v.entries_checked} entries checked (head: <code>${v.head_hash.slice(0,16)}…</code>)`;
+      } catch (e) {
+        $("chainStatus").innerHTML = `<span class="err">✗ Verification failed:</span> ${e.message}`;
+      }
+    });
+
+    $("dryRunBtn").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/v1/compliance/retention/run", {
+          method:"POST",
+          body:JSON.stringify({ retention_days:Number($("retDays").value), dry_run:true })
+        });
+        $("retMsg").textContent = `Dry-run complete: ${res.eligible_ids.length} eligible, ${res.skipped_legal_hold_ids.length} skipped (legal hold preserved).`;
+        await loadData();
+      } catch (e) { $("retMsg").textContent = "Error: " + e.message; }
+    });
+  </script>
+</body>
+</html>

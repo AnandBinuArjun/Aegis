@@ -36,7 +36,6 @@ from app.core.security import (
     verify_ed25519_signature,
 )
 from app.incidents.state_machine import DeliveryState, IncidentState, can_transition
-from app.integrations import dispatch_to_monitoring_partner
 from app.models import (
     Device,
     GuardianRelationship,
@@ -189,7 +188,7 @@ async def submit_safety_event(
     idem_key = idempotency_key_header or payload.idempotency_key
     if not idem_key:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Idempotency-Key header or idempotency_key field is required",
         )
 
@@ -207,7 +206,7 @@ async def submit_safety_event(
     }
     if canonical_type not in allowed_types:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unsupported ASEP event_type '{payload.event_type}'",
         )
 
@@ -1000,6 +999,8 @@ async def request_partner_handoff(
     ).scalar_one_or_none()
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
+
+    from app.integrations import dispatch_to_monitoring_partner
 
     result = await dispatch_to_monitoring_partner(
         db, incident=incident, simulate_timeout=payload.simulate_timeout

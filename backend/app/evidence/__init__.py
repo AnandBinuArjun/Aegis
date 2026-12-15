@@ -94,7 +94,7 @@ async def upload_evidence(
 
     if not _basic_malware_screen(raw_bytes):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Evidence rejected during quarantine malware screening",
         )
 

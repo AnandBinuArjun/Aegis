@@ -39,18 +39,18 @@ def validate_webhook_url(raw_url: str) -> str:
     parsed = urlparse(raw_url.strip())
     if parsed.scheme.lower() != "https":
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Webhook target_url must use https://",
         )
     hostname = (parsed.hostname or "").lower()
     if not hostname:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Webhook target_url must include a valid hostname",
         )
     if hostname in BLOCKED_HOSTNAMES:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Webhook target hostname is blocked by SSRF policy",
         )
     try:
@@ -64,7 +64,7 @@ def validate_webhook_url(raw_url: str) -> str:
             or ip.is_reserved
         ):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Webhook target IP address is blocked by SSRF policy",
             )
     except ValueError:
