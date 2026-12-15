@@ -1,7 +1,7 @@
 # Development Progress Log
 
 **Last updated:** 2026-12-15  
-**Current milestone:** Phase 18 implemented (cross-instance Redis Pub/Sub WS fanout & revocation + deterministic & live CI tests, Bandit 0 High/Med across 6,012 LOC). Marked `INCOMPLETE` locally pending CI confirmation and remaining external gates.
+**Current milestone:** Phase 19 implemented (real async `redis.asyncio` Pub/Sub subscriber in lifespan, `/ready` subscriber health, real two-process FastAPI test + 7th CI job `two-process-ws-integration`). Marked `INCOMPLETE` locally pending CI run.
 
 ## Status Legend
 `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `BLOCKED` | `REQUIRES_HUMAN_APPROVAL` | `DEFERRED`

@@ -16,7 +16,13 @@ from app.compliance import router as compliance_router
 from app.core.config import get_settings
 from app.core.database import Base, get_db, get_engine, get_session_factory
 from app.core.logging import configure_logging, correlation_id_var, get_logger
-from app.core.redis_client import close_redis_client, configure_redis_backends
+from app.core.redis_client import (
+    close_redis_client,
+    configure_redis_backends,
+    get_redis_health,
+    start_redis_subscriber,
+    stop_redis_subscriber,
+)
 from app.core.security import OPERATOR_ROLES, Principal, require_roles
 from app.cyber_safety import router as cyber_router
 from app.devices import router as devices_router
@@ -52,6 +58,7 @@ async def lifespan(_app: FastAPI):
             await seed_synthetic_data(session)
         await session.commit()
     configure_redis_backends()
+    await start_redis_subscriber()
     logger.info(
         "AEGIS HUMAN API started",
         extra={
@@ -65,6 +72,7 @@ async def lifespan(_app: FastAPI):
         },
     )
     yield
+    await stop_redis_subscriber()
     close_redis_client()
 
 
@@ -135,6 +143,7 @@ def create_app() -> FastAPI:
                 "outbox_pending": pending_outbox,
                 "outbox_dead_letter": dead_letter,
                 "ai_features_enabled": settings.ai_features_enabled,
+                **get_redis_health(),
             }
         except Exception:
             return JSONResponse(
